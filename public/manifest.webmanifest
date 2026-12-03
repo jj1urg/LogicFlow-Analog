@@ -1,0 +1,16 @@
+{
+  "name": "LogicFlow Analog",
+  "short_name": "LF Analog",
+  "description": "Publication-quality GUI electrical & electronic schematic editor with JIS/IEC/IEEE symbols and SVG/CircuiTikZ/Typst export",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

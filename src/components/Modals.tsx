@@ -1,0 +1,369 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Download, FileCode2, Image as ImageIcon, X } from 'lucide-react';
+import { STANDARD_LABELS } from '../core/catalog';
+import { exportSheetToCircuiTikz } from '../core/exporters/circuitikz';
+import { exportSheetToSvg } from '../core/exporters/svg';
+import { exportSheetToTypst } from '../core/exporters/typst';
+import { CrossingStyle, ProjectSettings, SheetDocument, SymbolStandard } from '../core/types';
+
+type ExportTab = 'svg' | 'circuitikz' | 'typst';
+
+interface ExportModalProps {
+  sheet: SheetDocument;
+  settings: ProjectSettings;
+  onClose: () => void;
+  onNotify: (msg: string) => void;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClose, onNotify }) => {
+  const [tab, setTab] = useState<ExportTab>('svg');
+  const [standard, setStandard] = useState<SymbolStandard>(settings.standard);
+  const [transparentBg, setTransparentBg] = useState(false);
+  const [crossingStyle, setCrossingStyle] = useState<CrossingStyle>(settings.crossingStyle);
+  const [fontFamily, setFontFamily] = useState<'serif' | 'sans'>('serif');
+  const [strokeWidth, setStrokeWidth] = useState(1.75);
+  const [padding, setPadding] = useState(24);
+  const [pngScale, setPngScale] = useState(3);
+  const [standaloneCode, setStandaloneCode] = useState(true);
+  const [unitScaleCm, setUnitScaleCm] = useState(1);
+  const [copied, setCopied] = useState(false);
+
+  const svgOutput = useMemo(
+    () =>
+      exportSheetToSvg(sheet, {
+        standard,
+        transparentBackground: transparentBg,
+        backgroundColor: '#ffffff',
+        strokeColor: '#000000',
+        strokeWidth,
+        padding,
+        crossingStyle,
+        fontFamily,
+        scale: 1,
+      }),
+    [sheet, standard, transparentBg, strokeWidth, padding, crossingStyle, fontFamily],
+  );
+
+  const tikzOutput = useMemo(
+    () =>
+      exportSheetToCircuiTikz(sheet, {
+        standard,
+        standalone: standaloneCode,
+        crossingStyle,
+        unitScaleCm,
+      }),
+    [sheet, standard, standaloneCode, crossingStyle, unitScaleCm],
+  );
+
+  const typstOutput = useMemo(
+    () =>
+      exportSheetToTypst(sheet, {
+        standard,
+        standalone: standaloneCode,
+        crossingStyle,
+        unitScaleCm,
+      }),
+    [sheet, standard, standaloneCode, crossingStyle, unitScaleCm],
+  );
+
+  const safeSheetName = (sheet.name || 'circuit').replace(
+    /[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g,
+    '_',
+  );
+
+  const activeText = tab === 'svg' ? svgOutput : tab === 'circuitikz' ? tikzOutput : typstOutput;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(activeText);
+      setCopied(true);
+      onNotify('クリップボードへコピーしました');
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      onNotify('コピーに失敗しました');
+    }
+  };
+
+  const downloadText = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify(`${filename} をダウンロードしました`);
+  };
+
+  const handleDownloadPng = () => {
+    const svgBlob = new Blob([svgOutput], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(img.width * pngScale);
+      canvas.height = Math.ceil(img.height * pngScale);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        if (!transparentBg) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        ctx.scale(pngScale, pngScale);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const pngUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `${safeSheetName}_${pngScale}x.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+          onNotify(`${safeSheetName}_${pngScale}x.png を書き出しました`);
+        }, 'image/png');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card export-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div className="modal-title-group">
+            <Download size={16} className="accent-amber" />
+            <h3>回路図エクスポート — {sheet.name}</h3>
+          </div>
+          <button className="icon-btn compact" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="export-tabs">
+          <button
+            className={`export-tab ${tab === 'svg' ? 'active' : ''}`}
+            onClick={() => setTab('svg')}
+          >
+            <ImageIcon size={14} /> SVG / PNG (報告書・スライド)
+          </button>
+          <button
+            className={`export-tab ${tab === 'circuitikz' ? 'active' : ''}`}
+            onClick={() => setTab('circuitikz')}
+          >
+            <FileCode2 size={14} /> LaTeX (CircuiTikZ)
+          </button>
+          <button
+            className={`export-tab ${tab === 'typst' ? 'active' : ''}`}
+            onClick={() => setTab('typst')}
+          >
+            <FileCode2 size={14} /> Typst (@preview/zap)
+          </button>
+        </div>
+
+        <div className="export-controls-bar">
+          <label className="export-ctrl">
+            <span>規格</span>
+            <select
+              value={standard}
+              onChange={(e) => setStandard(e.target.value as SymbolStandard)}
+            >
+              {(Object.keys(STANDARD_LABELS) as SymbolStandard[]).map((k) => (
+                <option key={k} value={k}>
+                  {STANDARD_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {tab === 'svg' && (
+            <>
+              <label className="export-ctrl check">
+                <input
+                  type="checkbox"
+                  checked={transparentBg}
+                  onChange={(e) => setTransparentBg(e.target.checked)}
+                />
+                <span>背景を透過する</span>
+              </label>
+
+              <label className="export-ctrl">
+                <span>交差</span>
+                <select
+                  value={crossingStyle}
+                  onChange={(e) => setCrossingStyle(e.target.value as CrossingStyle)}
+                >
+                  <option value="straight">直交</option>
+                  <option value="bridge">ブリッジ</option>
+                </select>
+              </label>
+
+              <label className="export-ctrl">
+                <span>フォント</span>
+                <select
+                  value={fontFamily}
+                  onChange={(e) => setFontFamily(e.target.value as 'serif' | 'sans')}
+                >
+                  <option value="serif">数式セリフ (論文)</option>
+                  <option value="sans">サンセリフ (資料)</option>
+                </select>
+              </label>
+
+              <label className="export-ctrl">
+                <span>線幅 {strokeWidth.toFixed(2)}px</span>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={3.0}
+                  step={0.25}
+                  value={strokeWidth}
+                  onChange={(e) => setStrokeWidth(Number(e.target.value))}
+                />
+              </label>
+
+              <label className="export-ctrl">
+                <span>余白 {padding}px</span>
+                <input
+                  type="range"
+                  min={8}
+                  max={64}
+                  step={4}
+                  value={padding}
+                  onChange={(e) => setPadding(Number(e.target.value))}
+                />
+              </label>
+            </>
+          )}
+
+          {tab !== 'svg' && (
+            <>
+              <label className="export-ctrl check">
+                <input
+                  type="checkbox"
+                  checked={standaloneCode}
+                  onChange={(e) => setStandaloneCode(e.target.checked)}
+                />
+                <span>単体コンパイル用プリアンブルを含める</span>
+              </label>
+
+              <label className="export-ctrl">
+                <span>スケール ({unitScaleCm}x)</span>
+                <select
+                  value={unitScaleCm}
+                  onChange={(e) => setUnitScaleCm(Number(e.target.value))}
+                >
+                  <option value={0.75}>0.75x (コンパクト)</option>
+                  <option value={1}>1.0x (標準)</option>
+                  <option value={1.25}>1.25x (広め)</option>
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+
+        <div className="export-body">
+          {tab === 'svg' ? (
+            <div className={`svg-preview-stage ${transparentBg ? 'checkerboard' : 'solid-white'}`}>
+              <div className="svg-preview-inner" dangerouslySetInnerHTML={{ __html: svgOutput }} />
+            </div>
+          ) : (
+            <pre className="code-export-pre">{activeText}</pre>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <div className="footer-left">
+            {tab === 'svg' && (
+              <label className="export-ctrl">
+                <span>PNG 解像度</span>
+                <select value={pngScale} onChange={(e) => setPngScale(Number(e.target.value))}>
+                  <option value={2}>2x</option>
+                  <option value={3}>3x (高精細)</option>
+                  <option value={4}>4x (印刷向け)</option>
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="footer-actions">
+            <button className="pill-btn" onClick={handleCopy}>
+              {copied ? <Check size={14} className="accent-green" /> : <Copy size={14} />}
+              <span>{copied ? 'コピー済み' : 'コードをコピー'}</span>
+            </button>
+            {tab === 'svg' && (
+              <>
+                <button className="pill-btn" onClick={handleDownloadPng}>
+                  <ImageIcon size={14} /> PNG 保存
+                </button>
+                <button
+                  className="pill-btn primary-export-btn"
+                  onClick={() => downloadText(svgOutput, `${safeSheetName}.svg`, 'image/svg+xml')}
+                >
+                  <Download size={14} /> SVG 保存
+                </button>
+              </>
+            )}
+            {tab === 'circuitikz' && (
+              <button
+                className="pill-btn primary-export-btn"
+                onClick={() => downloadText(tikzOutput, `${safeSheetName}.tex`, 'text/plain')}
+              >
+                <Download size={14} /> .tex 保存
+              </button>
+            )}
+            {tab === 'typst' && (
+              <button
+                className="pill-btn primary-export-btn"
+                onClick={() => downloadText(typstOutput, `${safeSheetName}.typ`, 'text/plain')}
+              >
+                <Download size={14} /> .typ 保存
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const ShortcutsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const rows: Array<[string, string]> = [
+    ['左パレット クリック / D&D', '素子を配置（既存素子の上へD&Dで配線維持差し替え）'],
+    [
+      '端子 左クリック → 端子 / 配線上クリック',
+      '自動直交配線（角ばった 90° 配線・T字接続自動ドット）',
+    ],
+    ['選択配線の線分 / 角をドラッグ', '端点ピンを固定したまま経路を手動微調整'],
+    ['R', '選択素子を 90° 時計回り回転'],
+    ['H / V', '選択素子を左右反転 / 上下反転'],
+    ['G', 'グリッド直交配線 / 自由配線モード切替'],
+    ['L', '選択配線のネットラベル編集'],
+    ['E', 'SVG / PNG / CircuiTikZ / Typst 出力モーダルを開く'],
+    ['F', '回路図全体を画面にフィット'],
+    ['Ctrl+C / Ctrl+V / Ctrl+D', 'コピー / ペースト / 複製'],
+    ['Ctrl+Z / Ctrl+Y', '元に戻す / やり直す'],
+    ['Delete / Backspace', '選択した素子・配線を削除'],
+    ['Space + ドラッグ / 中ドラッグ / 2本指', 'キャンバスをパン移動'],
+    ['Esc', '配線キャンセル / 選択解除'],
+  ];
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card shortcuts-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>操作ガイド & ショートカット</h3>
+          <button className="icon-btn compact" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <div className="shortcuts-list">
+          {rows.map(([k, desc]) => (
+            <div key={k} className="shortcut-row">
+              <kbd>{k}</kbd>
+              <span>{desc}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

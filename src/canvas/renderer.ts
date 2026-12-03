@@ -1,0 +1,687 @@
+import { getComponentBounds, getComponentPins, getPinWorldPos, GRID_SIZE } from '../core/catalog';
+import { computeComponentLabels } from '../core/labelLayout';
+import { parseMathLabel } from '../core/mathLabel';
+import { findWireCrossings, findWireJunctions } from '../core/routing';
+import { buildSymbolPrimitives, SymbolPrimitive } from '../core/symbols';
+import {
+  CanvasTheme,
+  ComponentInstance,
+  Point,
+  ProjectDocument,
+  SheetDocument,
+  SymbolStandard,
+  Wire,
+} from '../core/types';
+import {
+  FloatingWireEndHit,
+  isWireEndpointFloating,
+  PinHit,
+  Viewport,
+  WireHandleHit,
+  WireHit,
+} from './hitTest';
+
+export interface RenderPalette {
+  bg: string;
+  gridDot: string;
+  gridMajor: string;
+  stroke: string;
+  wire: string;
+  selected: string;
+  selectedFill: string;
+  hover: string;
+  pinDot: string;
+  pinHover: string;
+  labelBg: string;
+  replaceHighlight: string;
+}
+
+export function getThemePalette(theme: CanvasTheme): RenderPalette {
+  if (theme === 'paper') {
+    return {
+      bg: '#ffffff',
+      gridDot: '#cbd5e1',
+      gridMajor: '#94a3b8',
+      stroke: '#0f172a',
+      wire: '#0f172a',
+      selected: '#0284c7',
+      selectedFill: 'rgba(2, 132, 199, 0.08)',
+      hover: '#0ea5e9',
+      pinDot: '#0284c7',
+      pinHover: '#f59e0b',
+      labelBg: 'rgba(255, 255, 255, 0.85)',
+      replaceHighlight: '#f59e0b',
+    };
+  }
+  return {
+    bg: '#070b14',
+    gridDot: '#1e293b',
+    gridMajor: '#334155',
+    stroke: '#f1f5f9',
+    wire: '#e2e8f0',
+    selected: '#38bdf8',
+    selectedFill: 'rgba(56, 189, 248, 0.12)',
+    hover: '#7dd3fc',
+    pinDot: '#38bdf8',
+    pinHover: '#fbbf24',
+    labelBg: 'rgba(15, 23, 42, 0.82)',
+    replaceHighlight: '#f59e0b',
+  };
+}
+
+const FONT_SERIF = '"STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif';
+
+/** Draw a math/engineering label with subscripts, superscripts, Greek symbols, and overbars */
+export function drawMathText(
+  ctx: CanvasRenderingContext2D,
+  raw: string,
+  x: number,
+  y: number,
+  options: {
+    fontSize: number;
+    color: string;
+    align?: 'left' | 'center' | 'right';
+    italic?: boolean;
+    bold?: boolean;
+    fontFamily?: string;
+  },
+): void {
+  const segs = parseMathLabel(raw);
+  if (segs.length === 0) return;
+  const family = options.fontFamily ?? FONT_SERIF;
+  const weight = options.bold ? '600 ' : '';
+  const style = options.italic ? 'italic ' : '';
+
+  const fontFor = (script: 'normal' | 'sub' | 'sup') => {
+    const size = script === 'normal' ? options.fontSize : Math.max(8.5, options.fontSize * 0.72);
+    return `${style}${weight}${size}px ${family}`;
+  };
+
+  let totalW = 0;
+  const widths: number[] = [];
+  for (const s of segs) {
+    ctx.font = fontFor(s.script);
+    const w = ctx.measureText(s.text).width;
+    widths.push(w);
+    totalW += w;
+  }
+
+  let curX = x;
+  if (options.align === 'center') curX -= totalW / 2;
+  else if (options.align === 'right') curX -= totalW;
+
+  ctx.fillStyle = options.color;
+  ctx.strokeStyle = options.color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const w = widths[i];
+    ctx.font = fontFor(s.script);
+    const dy =
+      s.script === 'sub'
+        ? options.fontSize * 0.28
+        : s.script === 'sup'
+          ? -options.fontSize * 0.3
+          : 0;
+    ctx.fillText(s.text, curX, y + dy);
+    if (s.overbar) {
+      ctx.save();
+      ctx.lineWidth = Math.max(1, options.fontSize * 0.08);
+      const barY = y - options.fontSize * 0.56;
+      ctx.beginPath();
+      ctx.moveTo(curX, barY);
+      ctx.lineTo(curX + w, barY);
+      ctx.stroke();
+      ctx.restore();
+    }
+    curX += w;
+  }
+}
+
+function drawPrimitive(
+  ctx: CanvasRenderingContext2D,
+  prim: SymbolPrimitive,
+  baseStrokeWidth: number,
+  strokeColor: string,
+  bgColor: string,
+  comp: ComponentInstance,
+): void {
+  const lw = baseStrokeWidth * (prim.widthScale ?? 1);
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = strokeColor;
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'square';
+
+  switch (prim.kind) {
+    case 'line': {
+      ctx.save();
+      if (prim.dashed) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(prim.x1, prim.y1);
+      ctx.lineTo(prim.x2, prim.y2);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'polyline': {
+      if (prim.points.length < 2) break;
+      ctx.beginPath();
+      ctx.moveTo(prim.points[0].x, prim.points[0].y);
+      for (let i = 1; i < prim.points.length; i++) {
+        ctx.lineTo(prim.points[i].x, prim.points[i].y);
+      }
+      if (prim.close) ctx.closePath();
+      if (prim.fill === 'bg') {
+        ctx.fillStyle = bgColor;
+        ctx.fill();
+      } else if (prim.fill === 'stroke') {
+        ctx.fillStyle = strokeColor;
+        ctx.fill();
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'rect': {
+      ctx.beginPath();
+      ctx.rect(prim.x, prim.y, prim.w, prim.h);
+      if (prim.fill === 'bg') {
+        ctx.fillStyle = bgColor;
+        ctx.fill();
+      } else if (prim.fill === 'stroke') {
+        ctx.fillStyle = strokeColor;
+        ctx.fill();
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'circle': {
+      ctx.beginPath();
+      ctx.arc(prim.cx, prim.cy, prim.r, 0, Math.PI * 2);
+      if (prim.fill === 'bg') {
+        ctx.fillStyle = bgColor;
+        ctx.fill();
+      } else if (prim.fill === 'stroke') {
+        ctx.fillStyle = strokeColor;
+        ctx.fill();
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'arc': {
+      ctx.beginPath();
+      ctx.arc(prim.cx, prim.cy, prim.r, prim.startAngle, prim.endAngle, Boolean(prim.ccw));
+      ctx.stroke();
+      break;
+    }
+    case 'path': {
+      const p2d = new Path2D(prim.d);
+      if (prim.fill === 'bg') {
+        ctx.fillStyle = bgColor;
+        ctx.fill(p2d);
+      } else if (prim.fill === 'stroke') {
+        ctx.fillStyle = strokeColor;
+        ctx.fill(p2d);
+      }
+      ctx.stroke(p2d);
+      break;
+    }
+    case 'text': {
+      ctx.save();
+      ctx.translate(prim.x, prim.y);
+      if (prim.keepUpright) {
+        if (comp.flipX) ctx.scale(-1, 1);
+        if (comp.flipY) ctx.scale(1, -1);
+        ctx.rotate((-comp.rotation * Math.PI) / 180);
+      }
+      drawMathText(ctx, prim.text, 0, 0, {
+        fontSize: prim.fontSize,
+        color: strokeColor,
+        align: 'center',
+        bold: prim.bold,
+        italic: prim.italic,
+      });
+      ctx.restore();
+      break;
+    }
+  }
+}
+
+export function drawComponent(
+  ctx: CanvasRenderingContext2D,
+  comp: ComponentInstance,
+  standard: SymbolStandard,
+  palette: RenderPalette,
+  options: {
+    selected?: boolean;
+    hovered?: boolean;
+    ghost?: boolean;
+    replaceTarget?: boolean;
+    showPinDots?: boolean;
+    hoveredPinId?: string | null;
+    baseStrokeWidth?: number;
+  } = {},
+): void {
+  const {
+    selected = false,
+    hovered = false,
+    ghost = false,
+    replaceTarget = false,
+    showPinDots = true,
+    hoveredPinId = null,
+    baseStrokeWidth = 1.75,
+  } = options;
+
+  const strokeColor = replaceTarget
+    ? palette.replaceHighlight
+    : selected
+      ? palette.selected
+      : palette.stroke;
+
+  ctx.save();
+  if (ghost) ctx.globalAlpha = 0.65;
+
+  // Selection / hover bounding halo
+  if (selected || hovered || replaceTarget) {
+    const b = getComponentBounds(comp);
+    ctx.save();
+    ctx.fillStyle = replaceTarget ? 'rgba(245, 158, 11, 0.14)' : palette.selectedFill;
+    ctx.strokeStyle = replaceTarget
+      ? palette.replaceHighlight
+      : selected
+        ? palette.selected
+        : palette.hover;
+    ctx.lineWidth = replaceTarget ? 1.8 : 1.1;
+    ctx.setLineDash(selected ? [] : [4, 3]);
+    ctx.fillRect(b.x - 4, b.y - 4, b.width + 8, b.height + 8);
+    ctx.strokeRect(b.x - 4, b.y - 4, b.width + 8, b.height + 8);
+    ctx.restore();
+  }
+
+  // Transform into component local coordinate space (rotation then flip, matching localToWorld)
+  ctx.save();
+  ctx.translate(comp.x, comp.y);
+  ctx.rotate((comp.rotation * Math.PI) / 180);
+  if (comp.flipX) ctx.scale(-1, 1);
+  if (comp.flipY) ctx.scale(1, -1);
+
+  const prims = buildSymbolPrimitives(comp, standard);
+  for (const prim of prims) {
+    drawPrimitive(ctx, prim, baseStrokeWidth, strokeColor, palette.bg, comp);
+  }
+  ctx.restore();
+
+  // World-space upright labels (RefDes & Value)
+  const labels = computeComponentLabels(comp);
+  for (const lbl of labels) {
+    drawMathText(ctx, lbl.text, lbl.x, lbl.y, {
+      fontSize: lbl.fontSize,
+      color: strokeColor,
+      align: lbl.align,
+      italic: lbl.italic,
+      bold: lbl.bold,
+    });
+  }
+
+  // Editor pin dots (subtle guides when editing, omitted in SVG export)
+  if (showPinDots && !ghost) {
+    const pins = getComponentPins(comp);
+    for (const pin of pins) {
+      const pos = getPinWorldPos(comp, pin);
+      const isHot = hoveredPinId === pin.id;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, isHot ? 5.2 : 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = isHot ? palette.pinHover : palette.pinDot;
+      ctx.globalAlpha = isHot ? 1 : 0.45;
+      ctx.fill();
+      if (isHot) {
+        ctx.strokeStyle = palette.bg;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  ctx.restore();
+}
+
+/** Trace a sharp 90-degree schematic wire path (with optional bridge hop arcs on horizontal segments) */
+function drawWirePath(
+  ctx: CanvasRenderingContext2D,
+  wire: Wire,
+  bridgeMap: Map<string, number[]>,
+  strokeColor: string,
+  lineWidth: number,
+  crossingStyle: 'straight' | 'bridge',
+): void {
+  const pts = wire.points;
+  if (pts.length < 2) return;
+
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = 'miter'; // Crisp 90-degree corners per standard electrical schematics
+  ctx.lineCap = 'square';
+  ctx.beginPath();
+
+  const HOP_R = 5.5;
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (i === 0) ctx.moveTo(a.x, a.y);
+
+    const isHoriz = Math.abs(a.y - b.y) < 0.5;
+    if (crossingStyle === 'bridge' && isHoriz) {
+      const key = `${wire.id}:${Math.round(a.y)}`;
+      const xs = bridgeMap.get(key);
+      if (xs && xs.length > 0) {
+        const dir = b.x >= a.x ? 1 : -1;
+        const minX = Math.min(a.x, b.x);
+        const maxX = Math.max(a.x, b.x);
+        const hops = xs
+          .filter((hx) => hx > minX + HOP_R + 1 && hx < maxX - HOP_R - 1)
+          .sort((u, v) => (dir > 0 ? u - v : v - u));
+        for (const hx of hops) {
+          ctx.lineTo(hx - dir * HOP_R, a.y);
+          ctx.arc(hx, a.y, HOP_R, dir > 0 ? Math.PI : 0, dir > 0 ? 0 : Math.PI, dir < 0);
+        }
+      }
+    }
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+
+  // Optional current arrow on longest segment
+  if (wire.arrow && wire.arrow !== 'none') {
+    let bestSeg = 0;
+    let bestLen = -1;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      if (len > bestLen) {
+        bestLen = len;
+        bestSeg = i;
+      }
+    }
+    if (bestLen >= 16) {
+      const p1 = pts[bestSeg];
+      const p2 = pts[bestSeg + 1];
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2;
+      const ang =
+        wire.arrow === 'forward'
+          ? Math.atan2(p2.y - p1.y, p2.x - p1.x)
+          : Math.atan2(p1.y - p2.y, p1.x - p2.x);
+      const sz = 7;
+      ctx.beginPath();
+      ctx.moveTo(mx + Math.cos(ang) * sz * 0.5, my + Math.sin(ang) * sz * 0.5);
+      ctx.lineTo(mx + Math.cos(ang + Math.PI * 0.8) * sz, my + Math.sin(ang + Math.PI * 0.8) * sz);
+      ctx.lineTo(mx + Math.cos(ang - Math.PI * 0.8) * sz, my + Math.sin(ang - Math.PI * 0.8) * sz);
+      ctx.closePath();
+      ctx.fillStyle = strokeColor;
+      ctx.fill();
+    }
+  }
+
+  // Optional net label on wire
+  if (wire.netLabel?.trim()) {
+    let bestSeg = 0;
+    let bestLen = -1;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      if (len > bestLen) {
+        bestLen = len;
+        bestSeg = i;
+      }
+    }
+    const p1 = pts[bestSeg];
+    const p2 = pts[bestSeg + 1];
+    const mx = (p1.x + p2.x) / 2;
+    const my = (p1.y + p2.y) / 2;
+    const isHoriz = Math.abs(p1.y - p2.y) < 0.5;
+    drawMathText(ctx, wire.netLabel.trim(), isHoriz ? mx : mx + 8, isHoriz ? my - 10 : my, {
+      fontSize: 12,
+      color: strokeColor,
+      align: isHoriz ? 'center' : 'left',
+      italic: true,
+    });
+  }
+
+  ctx.restore();
+}
+
+export interface CanvasRenderState {
+  project: ProjectDocument;
+  sheet: SheetDocument;
+  vp: Viewport;
+  selectedComponentIds: Set<string>;
+  selectedWireIds: Set<string>;
+  hoveredComponentId: string | null;
+  hoveredPin: PinHit | null;
+  hoveredWire: WireHit | null;
+  hoveredWireHandle: WireHandleHit | null;
+  hoveredFloatingEnd: FloatingWireEndHit | null;
+  wiringPreview: Point[] | null;
+  marquee: { x1: number; y1: number; x2: number; y2: number } | null;
+  ghostComponent: ComponentInstance | null;
+  replaceTargetId: string | null;
+}
+
+export function renderSchematicCanvas(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  state: CanvasRenderState,
+): void {
+  const { project, sheet, vp } = state;
+  const { settings } = project;
+  const palette = getThemePalette(settings.canvasTheme);
+
+  // Fill background
+  ctx.save();
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle schematic dot grid
+  if (settings.showGrid) {
+    const gs = settings.gridSize || GRID_SIZE;
+    const step = gs * vp.zoom;
+    if (step >= 6) {
+      const startX = Math.floor(-vp.x / step) * gs;
+      const endX = Math.ceil((width - vp.x) / step) * gs;
+      const startY = Math.floor(-vp.y / step) * gs;
+      const endY = Math.ceil((height - vp.y) / step) * gs;
+
+      for (let gx = startX; gx <= endX; gx += gs) {
+        const sx = gx * vp.zoom + vp.x;
+        const isMajorX = gx % (gs * 5) === 0;
+        for (let gy = startY; gy <= endY; gy += gs) {
+          const sy = gy * vp.zoom + vp.y;
+          const isMajor = isMajorX && gy % (gs * 5) === 0;
+          ctx.fillStyle = isMajor ? palette.gridMajor : palette.gridDot;
+          const r = isMajor ? 1.35 : 0.9;
+          ctx.fillRect(sx - r / 2, sy - r / 2, r, r);
+        }
+      }
+    }
+  }
+
+  // World transform
+  ctx.translate(vp.x, vp.y);
+  ctx.scale(vp.zoom, vp.zoom);
+
+  // Compute crossings & junctions
+  const crossings = settings.crossingStyle === 'bridge' ? findWireCrossings(sheet.wires) : [];
+  const bridgeMap = new Map<string, number[]>();
+  for (const c of crossings) {
+    const key = `${c.horizWireId}:${Math.round(c.y)}`;
+    let arr = bridgeMap.get(key);
+    if (!arr) {
+      arr = [];
+      bridgeMap.set(key, arr);
+    }
+    arr.push(c.x);
+  }
+  const junctions = findWireJunctions(sheet.wires);
+
+  // Draw wires (sharp 90° angles!)
+  for (const wire of sheet.wires) {
+    const isSel = state.selectedWireIds.has(wire.id);
+    const isHov = state.hoveredWire?.wire.id === wire.id;
+    const color = isSel ? palette.selected : isHov ? palette.hover : palette.wire;
+    const lw = isSel ? 2.4 : isHov ? 2.2 : 1.75;
+    drawWirePath(ctx, wire, bridgeMap, color, lw, settings.crossingStyle);
+
+    // Floating endpoint rings so users can easily extend disconnected wires
+    if (wire.points.length >= 2) {
+      const ends: Array<{ end: 'start' | 'end'; pt: Point }> = [
+        { end: 'start', pt: wire.points[0] },
+        { end: 'end', pt: wire.points[wire.points.length - 1] },
+      ];
+      for (const { end, pt } of ends) {
+        if (!isWireEndpointFloating(wire, end, sheet)) continue;
+        const isHot =
+          state.hoveredFloatingEnd?.wire.id === wire.id && state.hoveredFloatingEnd.end === end;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, isHot ? 5.5 : 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = palette.bg;
+        ctx.fill();
+        ctx.strokeStyle = isHot ? palette.pinHover : palette.selected;
+        ctx.lineWidth = isHot ? 2 : 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Draw solder junction dots
+  for (const j of junctions) {
+    const isSel = state.selectedWireIds.has(j.wireId);
+    ctx.beginPath();
+    ctx.arc(j.x, j.y, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = isSel ? palette.selected : palette.wire;
+    ctx.fill();
+  }
+
+  // Draw draggable handles on selected wires
+  for (const wire of sheet.wires) {
+    if (!state.selectedWireIds.has(wire.id)) continue;
+    for (let i = 1; i < wire.points.length - 1; i++) {
+      const pt = wire.points[i];
+      const isHot =
+        state.hoveredWireHandle?.kind === 'vertex' &&
+        state.hoveredWireHandle.wire.id === wire.id &&
+        state.hoveredWireHandle.index === i;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, isHot ? 5.5 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = isHot ? palette.pinHover : palette.bg;
+      ctx.fill();
+      ctx.strokeStyle = palette.selected;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    for (let s = 0; s < wire.points.length - 1; s++) {
+      const a = wire.points[s];
+      const b = wire.points[s + 1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 16) continue;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const isHot =
+        state.hoveredWireHandle?.kind === 'segment' &&
+        state.hoveredWireHandle.wire.id === wire.id &&
+        state.hoveredWireHandle.index === s;
+      ctx.fillStyle = isHot ? palette.pinHover : palette.selected;
+      ctx.fillRect(mid.x - 3, mid.y - 3, 6, 6);
+    }
+  }
+
+  // Draw components
+  for (const comp of sheet.components) {
+    const hoveredPinId =
+      state.hoveredPin && state.hoveredPin.component.id === comp.id
+        ? state.hoveredPin.pin.id
+        : null;
+    drawComponent(ctx, comp, settings.standard, palette, {
+      selected: state.selectedComponentIds.has(comp.id),
+      hovered: state.hoveredComponentId === comp.id,
+      replaceTarget: state.replaceTargetId === comp.id,
+      showPinDots: settings.showPinDots,
+      hoveredPinId,
+    });
+  }
+
+  // Interactive wiring preview (crisp dashed sharp-corner polyline)
+  if (state.wiringPreview && state.wiringPreview.length >= 2) {
+    ctx.save();
+    ctx.strokeStyle = palette.selected;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'miter';
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(state.wiringPreview[0].x, state.wiringPreview[0].y);
+    for (let i = 1; i < state.wiringPreview.length; i++) {
+      ctx.lineTo(state.wiringPreview[i].x, state.wiringPreview[i].y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Drag-and-drop ghost preview
+  if (state.ghostComponent && !state.replaceTargetId) {
+    drawComponent(ctx, state.ghostComponent, settings.standard, palette, {
+      ghost: true,
+      showPinDots: false,
+    });
+  }
+
+  // Marquee selection box
+  if (state.marquee) {
+    const x = Math.min(state.marquee.x1, state.marquee.x2);
+    const y = Math.min(state.marquee.y1, state.marquee.y2);
+    const w = Math.abs(state.marquee.x2 - state.marquee.x1);
+    const h = Math.abs(state.marquee.y2 - state.marquee.y1);
+    ctx.save();
+    ctx.fillStyle = palette.selectedFill;
+    ctx.strokeStyle = palette.selected;
+    ctx.lineWidth = 1.2 / vp.zoom;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/** Render a standalone component preview onto a small overlay canvas during drag */
+export function renderComponentDragPreview(
+  canvas: HTMLCanvasElement,
+  comp: ComponentInstance,
+  standard: SymbolStandard,
+  theme: CanvasTheme,
+  zoom: number,
+): { cssWidth: number; cssHeight: number } {
+  const b = getComponentBounds(comp);
+  const pad = 22;
+  const cssWidth = Math.max(84, Math.ceil((b.width + pad * 2) * zoom));
+  const cssHeight = Math.max(64, Math.ceil((b.height + pad * 2) * zoom));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(cssWidth * dpr);
+  canvas.height = Math.round(cssHeight * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { cssWidth, cssHeight };
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+  ctx.translate(cssWidth / 2, cssHeight / 2);
+  ctx.scale(zoom, zoom);
+
+  const palette = getThemePalette(theme);
+  drawComponent(ctx, { ...comp, x: 0, y: 0 }, standard, palette, {
+    ghost: false,
+    showPinDots: false,
+  });
+
+  return { cssWidth, cssHeight };
+}
