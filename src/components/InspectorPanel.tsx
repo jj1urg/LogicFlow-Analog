@@ -14,10 +14,13 @@ import {
   ComponentProps,
   ComponentType,
   LabelPosition,
+  MosfetCircleMode,
+  MosfetStyle,
   ProjectDocument,
   SheetDocument,
   SumPortSign,
   SymbolStandard,
+  VccStyle,
   Wire,
 } from '../core/types';
 
@@ -582,16 +585,59 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   className="select-input"
                   value={selectedComp.props.vccStyle ?? 'bar'}
                   onChange={(e) =>
-                    onUpdateComponent(
-                      selectedComp.id,
-                      {},
-                      { vccStyle: e.target.value as 'bar' | 'arrow' | 'circle' },
-                    )
+                    onUpdateComponent(selectedComp.id, {}, { vccStyle: e.target.value as VccStyle })
                   }
                 >
                   <option value="bar">水平バー (標準)</option>
-                  <option value="arrow">上向き矢印</option>
+                  <option value="bar-circle">水平バー + 白丸 (IC電源レール)</option>
                   <option value="circle">白丸</option>
+                  <option value="arrow">上向き矢印</option>
+                </select>
+              </div>
+            )}
+
+            {(selectedComp.type === 'MOSFET_N' || selectedComp.type === 'MOSFET_P') && (
+              <div className="field-stack">
+                <label>MOSFET シンボル表記</label>
+                <select
+                  className="select-input"
+                  value={
+                    selectedComp.props.mosfetStyle ??
+                    (selectedComp.props.mosfetShowBulk ? 'ic-4pin' : 'discrete')
+                  }
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      {
+                        mosfetStyle: e.target.value as MosfetStyle,
+                        mosfetShowBulk: e.target.value === 'ic-4pin',
+                      },
+                    )
+                  }
+                >
+                  <option value="discrete">標準 3端子 (分割チャネル・バルク内部接続)</option>
+                  <option value="ic-4pin">IC 4端子 (連続チャネル・独立バックゲート B)</option>
+                  <option value="ic-3pin">
+                    IC 3端子 (連続チャネル・バックゲート省略・ソース矢印)
+                  </option>
+                  <option value="ic-digital">IC 3端子 (デジタル CMOS・バックゲート省略)</option>
+                </select>
+                <label>丸囲み (外円)</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.mosfetCircle ?? 'auto'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { mosfetCircle: e.target.value as MosfetCircleMode },
+                    )
+                  }
+                >
+                  <option value="auto">自動 (標準は規格追従 / IC表記は省略)</option>
+                  <option value="hide">省略 (丸囲みなし)</option>
+                  <option value="show">表示 (丸囲みあり)</option>
                 </select>
               </div>
             )}

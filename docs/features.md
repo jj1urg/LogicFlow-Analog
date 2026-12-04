@@ -53,10 +53,10 @@ generated:
 - **電源・接地**:
   - _電圧源・電池_: 直流電圧源 (`DC_VOLTAGE`：円形± / 単セル平行線 / 組電池切替可), 直流電池 (`BATTERY`：平行線記号), 交流電圧源 (`AC_VOLTAGE`), パルス電圧源 (`PULSE_SOURCE`), 従属電圧源 (`DEP_VOLTAGE`)
   - _電流源_: 独立電流源 (`CURRENT_SOURCE`：IEC横棒 / 矢印 / 二重丸慣習切替可), 従属電流源 (`DEP_CURRENT`)
-  - _接地・電源レール_: 接地 (`GND`), 信号接地 (`GND_SIGNAL`), シャーシ接地 (`GND_CHASSIS`), 電源レール (`VCC`)
+  - _接地・電源レール_: 接地 (`GND`), 信号接地 (`GND_SIGNAL`), シャーシ接地 (`GND_CHASSIS`), 電源レール (`VCC`：水平バー / 水平バー＋白丸 / 白丸 / 上向き矢印切替可)
 - **半導体**:
   - _ダイオード_: ダイオード (`DIODE`), ツェナー (`ZENER_DIODE`), ショットキー (`SCHOTTKY_DIODE`), LED (`LED`), フォトダイオード (`PHOTODIODE`), 可変容量 (`VARACTOR_DIODE`), トンネル (`TUNNEL_DIODE`)
-  - _BJT / FET / サイリスタ_: NPN (`BJT_NPN`), PNP (`BJT_PNP`), NMOS (`MOSFET_N`), PMOS (`MOSFET_P`), Nch/Pch JFET (`JFET_N`, `JFET_P`), サイリスタ (`SCR`)
+  - _BJT / FET / サイリスタ_: NPN (`BJT_NPN`), PNP (`BJT_PNP`), NMOS (`MOSFET_N`：標準 3 端子 / IC 4 端子独立バックゲート `B` / IC 3 端子バックゲート省略・ソース矢印 / デジタル CMOS・外円省略切替可), PMOS (`MOSFET_P`：同), Nch/Pch JFET (`JFET_N`, `JFET_P`), サイリスタ (`SCR`)
 - **オペアンプ・計器**:
   - _増幅器_: オペアンプ (`OPAMP`：正三角形 / JIS C 0617 四角切替可), コンパレータ (`COMPARATOR`), バッファ増幅器 (`BUFFER_AMP`)
   - _計測器_: 電圧計 (`VOLTMETER`), 電流計 (`AMMETER`), 抵抗計 (`OHMMETER`), 電力計 (`WATTMETER`), オシロスコープ (`OSCILLOSCOPE`)

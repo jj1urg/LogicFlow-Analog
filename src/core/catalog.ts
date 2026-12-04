@@ -805,7 +805,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, CatalogEntry> = {
     shortName: 'NMOS',
     category: 'semiconductors',
     subcategory: 'fet',
-    description: 'Nチャネル エンハンスメント型 MOSFET (G/D/S)',
+    description: 'Nチャネル MOSFET (標準 3端子 / IC 4端子 独立B / IC 3端子 バックゲート省略対応)',
     width: 80,
     height: 80,
     refPrefix: 'M',
@@ -818,7 +818,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, CatalogEntry> = {
     shortName: 'PMOS',
     category: 'semiconductors',
     subcategory: 'fet',
-    description: 'Pチャネル エンハンスメント型 MOSFET (G/D/S)',
+    description: 'Pチャネル MOSFET (標準 3端子 / IC 4端子 独立B / IC 3端子 バックゲート省略対応)',
     width: 80,
     height: 80,
     refPrefix: 'M',
@@ -1286,7 +1286,17 @@ export function getComponentPins(comp: ComponentInstance): PinDef[] {
         { id: 'e', name: 'E', dx: 20, dy: 40, side: 'bottom' },
       ];
     case 'MOSFET_N':
-    case 'MOSFET_P':
+    case 'MOSFET_P': {
+      const pins: PinDef[] = [
+        { id: 'g', name: 'G', dx: -40, dy: 0, side: 'left' },
+        { id: 'd', name: 'D', dx: 20, dy: -40, side: 'top' },
+        { id: 's', name: 'S', dx: 20, dy: 40, side: 'bottom' },
+      ];
+      if (comp.props.mosfetStyle === 'ic-4pin' || comp.props.mosfetShowBulk) {
+        pins.push({ id: 'b', name: 'B', dx: 40, dy: 0, side: 'right' });
+      }
+      return pins;
+    }
     case 'JFET_N':
     case 'JFET_P':
       return [

@@ -4,6 +4,21 @@
 
 ---
 
+## 2026-12-05 — v0.5-r0.0 集積回路 (IC) 向け NMOS/PMOS 表記（丸囲み省略・連続チャネル・独立バックゲート 4 端子 / バックゲート省略 3 端子）＆電源レール「水平バー + 白丸」追加
+
+### 実施内容
+
+- **集積回路向け NMOS / PMOS シンボル表記を拡充** (`src/core/types.ts`, `src/core/catalog.ts`, `src/core/symbols.ts`, `src/components/InspectorPanel.tsx`, `src/core/exporters/circuitikz.ts`):
+  - `mosfetStyle` により従来の標準 3 端子 (`discrete`) に加え、集積回路図で多用される **連続チャネル（S-B-D 一体線）・丸囲み省略** の 3 表記を切り替え可能にしました：
+    - **IC 4 端子 (`ic-4pin`)**: バックゲート (`B`) が右側 `(dx: +40, dy: 0)` に独立端子として生え、配線接続および CircuiTikZ の `bulk` オプション出力に対応します。
+    - **IC 3 端子 (`ic-3pin`)**: バックゲート線を省略し、ソース枝に電流方向矢印（NMOS 外向き / PMOS 内向き）を配置する Razavi / Sedra-Smith 準拠表記。
+    - **デジタル CMOS (`ic-digital`)**: バックゲート省略・PMOS ゲート白丸反転バブル付きの簡潔表記。
+  - `mosfetCircle` (`auto` / `hide` / `show`) により、丸囲み（外円）の表示・省略を個別に切り替えられます。
+- **電源レール (`VCC`) に「水平バー + 白丸 (`bar-circle`)」スタイルを追加** (`src/core/types.ts`, `src/core/symbols.ts`, `src/components/InspectorPanel.tsx`):
+  - 水平バーと白丸を同時描画する IC 電源レール記号を追加しました（バーを白丸の外周で分割描画しているため、透過背景 SVG でも白丸内に線が透けません）。
+- **ユニットテスト・仕様書更新** (`tests/core.test.ts`, `docs/features.md`):
+  - IC 4 端子バックゲートピンのグリッド整合・各 MOSFET スタイル・外円切替・CircuiTikZ `bulk` 出力・VCC `bar-circle` 描画のテストを追加しました。
+
 ## 2026-12-04 — v0.4-r2.0 ブロック線図加え合わせ点の丸縮小・ベクタ `+/−` 描画化・負入力黒塗り象限スタイル追加
 
 ### 実施内容

@@ -274,6 +274,12 @@ function emitComponentTikz(
                   ? 'njfet'
                   : 'pjfet';
       const opts: string[] = [];
+      if (
+        (comp.type === 'MOSFET_N' || comp.type === 'MOSFET_P') &&
+        (comp.props.mosfetStyle === 'ic-4pin' || comp.props.mosfetShowBulk)
+      ) {
+        opts.push('bulk');
+      }
       if (comp.flipX) opts.push('xscale=-1');
       if (comp.flipY) opts.push('yscale=-1');
       if (comp.rotation !== 0) opts.push(`rotate=${-comp.rotation}`);

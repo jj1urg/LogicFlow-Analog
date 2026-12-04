@@ -260,6 +260,101 @@ describe('Symbol Standards (IEC / IEEE / JIS-legacy)', () => {
     const dbl = buildSymbolPrimitives({ ...va, props: { arrowStyle: 'double' } }, 'iec');
     expect(dbl.filter((p) => p.kind === 'polyline' && p.close).length).toBe(2);
   });
+
+  it('supports IC MOSFET styles (4-pin independent bulk, 3-pin no-bulk, digital CMOS, circle toggle) and VCC bar+circle', () => {
+    const nmos4: ComponentInstance = {
+      id: 'm1',
+      type: 'MOSFET_N',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: 'M_1',
+      value: '',
+      props: { mosfetStyle: 'ic-4pin' },
+    };
+    const pins4 = getComponentPins(nmos4);
+    expect(pins4.map((p) => p.id)).toEqual(['g', 'd', 's', 'b']);
+    const bulkPin = pins4.find((p) => p.id === 'b')!;
+    const bulkPos = getPinWorldPos(nmos4, bulkPin);
+    expect(bulkPos).toEqual({ x: 240, y: 200 });
+    expect(bulkPos.x % GRID_SIZE).toBe(0);
+    expect(bulkPos.y % GRID_SIZE).toBe(0);
+
+    const prims4 = buildSymbolPrimitives(nmos4, 'iec');
+    // Outer circle omitted by default for IC style
+    expect(prims4.some((p) => p.kind === 'circle' && p.r >= 20)).toBe(false);
+    // Continuous S-B-D channel line + independent bulk terminal extending to x=40
+    expect(
+      prims4.some((p) => p.kind === 'line' && p.x1 === -6 && p.y1 === -16 && p.y2 === 16),
+    ).toBe(true);
+    expect(prims4.some((p) => p.kind === 'line' && p.x1 === -6 && p.y1 === 0 && p.x2 === 40)).toBe(
+      true,
+    );
+
+    // CircuiTikZ outputs `bulk` option for 4-pin IC MOSFET
+    const tex4 = exportSheetToCircuiTikz(
+      { id: 's_ic', name: 'IC', components: [nmos4], wires: [] },
+      { standard: 'iec' },
+    );
+    expect(tex4).toContain('nmos, bulk');
+
+    // IC 3-pin (no bulk, continuous channel, source arrow, no outer circle)
+    const nmos3: ComponentInstance = { ...nmos4, props: { mosfetStyle: 'ic-3pin' } };
+    expect(getComponentPins(nmos3).map((p) => p.id)).toEqual(['g', 'd', 's']);
+    const prims3 = buildSymbolPrimitives(nmos3, 'iec');
+    expect(prims3.some((p) => p.kind === 'circle' && p.r >= 20)).toBe(false);
+    expect(
+      prims3.some((p) => p.kind === 'line' && p.x1 === -6 && p.y1 === -16 && p.y2 === 16),
+    ).toBe(true);
+    // No bulk lead at y=0 starting at x=-6
+    expect(prims3.some((p) => p.kind === 'line' && p.x1 === -6 && p.y1 === 0)).toBe(false);
+    // Source arrow sits on source leg y=14
+    expect(prims3.some((p) => p.kind === 'polyline' && p.close && p.points[0].y === 14)).toBe(true);
+
+    // Digital CMOS PMOS: gate inversion bubble, no outer circle, 3 pins
+    const pmosDig: ComponentInstance = {
+      ...nmos4,
+      type: 'MOSFET_P',
+      props: { mosfetStyle: 'ic-digital' },
+    };
+    const primsDig = buildSymbolPrimitives(pmosDig, 'iec');
+    expect(primsDig.some((p) => p.kind === 'circle' && p.cx === -17 && p.r === 4)).toBe(true);
+    expect(primsDig.some((p) => p.kind === 'circle' && p.r >= 20)).toBe(false);
+
+    // Explicit circle mode overrides
+    const discreteNoCircle = buildSymbolPrimitives(
+      { ...nmos4, props: { mosfetStyle: 'discrete', mosfetCircle: 'hide' } },
+      'iec',
+    );
+    expect(discreteNoCircle.some((p) => p.kind === 'circle' && p.r >= 20)).toBe(false);
+    const icWithCircle = buildSymbolPrimitives(
+      { ...nmos4, props: { mosfetStyle: 'ic-3pin', mosfetCircle: 'show' } },
+      'iec',
+    );
+    expect(icWithCircle.some((p) => p.kind === 'circle' && p.r >= 20)).toBe(true);
+
+    // VCC bar + circle combined power rail
+    const vcc: ComponentInstance = {
+      id: 'vdd1',
+      type: 'VCC',
+      x: 200,
+      y: 100,
+      rotation: 0,
+      refDes: 'V_{DD}',
+      value: '',
+      props: { vccStyle: 'bar-circle' },
+    };
+    const vccPrims = buildSymbolPrimitives(vcc, 'iec');
+    expect(
+      vccPrims.some((p) => p.kind === 'circle' && p.cx === 0 && p.cy === -2 && p.r === 4),
+    ).toBe(true);
+    expect(
+      vccPrims.some((p) => p.kind === 'line' && p.y1 === -2 && p.y2 === -2 && p.x1 === -13),
+    ).toBe(true);
+    expect(
+      vccPrims.some((p) => p.kind === 'line' && p.y1 === -2 && p.y2 === -2 && p.x2 === 13),
+    ).toBe(true);
+  });
 });
 
 describe('8-Neighbor Label Layout', () => {

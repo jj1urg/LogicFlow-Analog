@@ -769,6 +769,12 @@ export function buildSymbolPrimitives(
       } else if (style === 'circle') {
         prims.push({ kind: 'line', x1: 0, y1: 20, x2: 0, y2: 2 });
         prims.push({ kind: 'circle', cx: 0, cy: -2, r: 4, fill: 'bg' });
+      } else if (style === 'bar-circle') {
+        // Horizontal power rail bar combined with open circle node (clean even on transparent SVG)
+        prims.push({ kind: 'line', x1: 0, y1: 20, x2: 0, y2: 2 });
+        prims.push({ kind: 'line', x1: -13, y1: -2, x2: -4, y2: -2, widthScale: 1.3 });
+        prims.push({ kind: 'line', x1: 4, y1: -2, x2: 13, y2: -2, widthScale: 1.3 });
+        prims.push({ kind: 'circle', cx: 0, cy: -2, r: 4, fill: 'bg', widthScale: 1.1 });
       } else {
         prims.push({ kind: 'line', x1: 0, y1: 20, x2: 0, y2: -2 });
         prims.push({ kind: 'line', x1: -12, y1: -2, x2: 12, y2: -2, widthScale: 1.35 });
@@ -879,25 +885,83 @@ export function buildSymbolPrimitives(
 
     case 'MOSFET_N':
     case 'MOSFET_P': {
-      if (std === 'iec' || std === 'jis-legacy') {
+      const style = comp.props.mosfetStyle ?? (comp.props.mosfetShowBulk ? 'ic-4pin' : 'discrete');
+      const circleMode = comp.props.mosfetCircle ?? 'auto';
+      const showCircle =
+        circleMode === 'show' ||
+        (circleMode === 'auto' && style === 'discrete' && (std === 'iec' || std === 'jis-legacy'));
+
+      if (showCircle) {
         prims.push({ kind: 'circle', cx: 4, cy: 0, r: 25, fill: 'bg', widthScale: 0.8 });
       }
-      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -13, y2: 0 });
-      prims.push({ kind: 'line', x1: -13, y1: -16, x2: -13, y2: 16, widthScale: 1.25 });
-      prims.push({ kind: 'line', x1: -6, y1: -18, x2: -6, y2: -9, widthScale: 1.35 });
-      prims.push({ kind: 'line', x1: -6, y1: -4.5, x2: -6, y2: 4.5, widthScale: 1.35 });
-      prims.push({ kind: 'line', x1: -6, y1: 9, x2: -6, y2: 18, widthScale: 1.35 });
-      prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
-      prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
-      prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
-      prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
-      prims.push({ kind: 'line', x1: -6, y1: 0, x2: 20, y2: 0 });
-      prims.push({ kind: 'line', x1: 20, y1: 0, x2: 20, y2: 14 });
-      prims.push({ kind: 'circle', cx: 20, cy: 14, r: 2, fill: 'stroke' });
-      if (comp.type === 'MOSFET_N') {
-        prims.push(arrowHead(-5, 0, 14, 0, 6.5));
+
+      const isNmos = comp.type === 'MOSFET_N';
+
+      if (style === 'ic-4pin') {
+        // Integrated-circuit 4-terminal MOSFET: continuous S-B-D channel + independent bulk (B) pin
+        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -13, y2: 0 });
+        prims.push({ kind: 'line', x1: -13, y1: -16, x2: -13, y2: 16, widthScale: 1.25 });
+        prims.push({ kind: 'line', x1: -6, y1: -16, x2: -6, y2: 16, widthScale: 1.35 });
+        prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
+        prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
+        prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
+        prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
+        // Independent bulk / back-gate terminal extending right to (40, 0)
+        prims.push({ kind: 'line', x1: -6, y1: 0, x2: 40, y2: 0 });
+        if (isNmos) {
+          prims.push(arrowHead(-5, 0, 14, 0, 6.5));
+        } else {
+          prims.push(arrowHead(14, 0, -5, 0, 6.5));
+        }
+      } else if (style === 'ic-3pin') {
+        // Integrated-circuit 3-terminal MOSFET (Razavi/Sedra-Smith): continuous channel, no bulk, arrow on source
+        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -13, y2: 0 });
+        prims.push({ kind: 'line', x1: -13, y1: -16, x2: -13, y2: 16, widthScale: 1.25 });
+        prims.push({ kind: 'line', x1: -6, y1: -16, x2: -6, y2: 16, widthScale: 1.35 });
+        prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
+        prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
+        prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
+        prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
+        if (isNmos) {
+          // NMOS: current arrow pointing outward on source leg
+          prims.push(arrowHead(15, 14, -4, 14, 6.2));
+        } else {
+          // PMOS: current arrow pointing inward from source leg toward channel
+          prims.push(arrowHead(-4, 14, 15, 14, 6.2));
+        }
+      } else if (style === 'ic-digital') {
+        // Digital CMOS shorthand: continuous channel, no bulk, inversion bubble on PMOS gate
+        if (isNmos) {
+          prims.push({ kind: 'line', x1: -40, y1: 0, x2: -13, y2: 0 });
+        } else {
+          prims.push({ kind: 'line', x1: -40, y1: 0, x2: -21, y2: 0 });
+          prims.push({ kind: 'circle', cx: -17, cy: 0, r: 4, fill: 'bg', widthScale: 1.05 });
+        }
+        prims.push({ kind: 'line', x1: -13, y1: -16, x2: -13, y2: 16, widthScale: 1.25 });
+        prims.push({ kind: 'line', x1: -6, y1: -16, x2: -6, y2: 16, widthScale: 1.35 });
+        prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
+        prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
+        prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
+        prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
       } else {
-        prims.push(arrowHead(13, 0, -5, 0, 6.5));
+        // Discrete enhancement-mode MOSFET: 3-segment channel + bulk internally tied to source
+        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -13, y2: 0 });
+        prims.push({ kind: 'line', x1: -13, y1: -16, x2: -13, y2: 16, widthScale: 1.25 });
+        prims.push({ kind: 'line', x1: -6, y1: -18, x2: -6, y2: -9, widthScale: 1.35 });
+        prims.push({ kind: 'line', x1: -6, y1: -4.5, x2: -6, y2: 4.5, widthScale: 1.35 });
+        prims.push({ kind: 'line', x1: -6, y1: 9, x2: -6, y2: 18, widthScale: 1.35 });
+        prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
+        prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
+        prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
+        prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
+        prims.push({ kind: 'line', x1: -6, y1: 0, x2: 20, y2: 0 });
+        prims.push({ kind: 'line', x1: 20, y1: 0, x2: 20, y2: 14 });
+        prims.push({ kind: 'circle', cx: 20, cy: 14, r: 2, fill: 'stroke' });
+        if (isNmos) {
+          prims.push(arrowHead(-5, 0, 14, 0, 6.5));
+        } else {
+          prims.push(arrowHead(13, 0, -5, 0, 6.5));
+        }
       }
       break;
     }
