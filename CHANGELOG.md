@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-04 — v0.2-r1.0 タッチ／トラックパッド慣性スクロール時の前後振動バグを修正
+
+### 実施内容
+
+- **慣性スクロール中に移動方向へ往復振動する不具合を修正** (`src/components/SchematicCanvas.tsx`):
+  - React の再レンダリングごとに古い `vp` state で `vpStateRef.current` を上書きしていた処理を削除し、`vpStateRef` をビューポートの単一の正（Single Source of Truth）として維持するように修正しました。
+  - `startInertia` 内の rAF ループから `scheduleVpUpdate`（二重 rAF + 毎フレーム `setVp` 再レンダリング）の呼び出しを排除し、`LogicFlow` と同様に `vpStateRef` から直接 `drawCanvasNow()` を描画して慣性終了／中断時のみ React state へ同期する方式へ統一しました。
+
 ## 2026-12-04 — v0.2-r0.0 スマートフォン・タブレット対応（タッチ操作・ドロワーUI）およびデスクトップサイドバー開閉・リサイズ描画の強化
 
 ### 実施内容

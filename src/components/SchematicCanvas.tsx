@@ -124,9 +124,9 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const [vp, setVp] = useState<Viewport>({ x: 60, y: 40, zoom: 1.15 });
+  // Authoritative viewport ref (single source of truth; never clobbered by stale React renders)
   const vpStateRef = useRef<Viewport>(vp);
-  vpStateRef.current = vp;
-  viewportRef.current = vp;
+  const pendingVpRef = useRef<Viewport | null>(null);
 
   const [hoveredPin, setHoveredPin] = useState<PinHit | null>(null);
   const [hoveredFloatingEnd, setHoveredFloatingEnd] = useState<FloatingWireEndHit | null>(null);
@@ -331,10 +331,17 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
     });
   }, []);
 
-  // High-frequency viewport updater: updates ref + draws immediately, syncs React state on rAF
+  // High-frequency viewport updater: single authoritative ref + rAF React state sync
   const vpRafRef = useRef<number | null>(null);
+  const stopInertiaRef = useRef<() => void>(() => {});
   const setVpSynced = useCallback(
     (updater: Viewport | ((prev: Viewport) => Viewport)) => {
+      stopInertiaRef.current();
+      if (vpRafRef.current !== null) {
+        window.cancelAnimationFrame(vpRafRef.current);
+        vpRafRef.current = null;
+      }
+      pendingVpRef.current = null;
       const next = typeof updater === 'function' ? updater(vpStateRef.current) : updater;
       vpStateRef.current = next;
       viewportRef.current = next;
@@ -347,7 +354,9 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
 
   const scheduleVpUpdate = useCallback(
     (updater: (prev: Viewport) => Viewport) => {
-      const next = updater(vpStateRef.current);
+      const base = pendingVpRef.current ?? vpStateRef.current;
+      const next = updater(base);
+      pendingVpRef.current = next;
       vpStateRef.current = next;
       viewportRef.current = next;
       renderParamsRef.current.vp = next;
@@ -355,12 +364,17 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
       if (vpRafRef.current === null) {
         vpRafRef.current = window.requestAnimationFrame(() => {
           vpRafRef.current = null;
+          pendingVpRef.current = null;
           setVp(vpStateRef.current);
         });
       }
     },
     [drawCanvasNow, viewportRef],
   );
+
+  useEffect(() => {
+    viewportRef.current = vpStateRef.current;
+  }, [vp, viewportRef]);
 
   useEffect(
     () => () => {
@@ -405,7 +419,6 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
     replaceTargetId,
   ]);
 
-  const stopInertiaRef = useRef<() => void>(() => {});
   const sheetViewportsRef = useRef<Map<string, Viewport>>(new Map());
 
   const fitToView = useCallback(() => {
@@ -536,8 +549,6 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
     let wheelSamples: WheelPanSample[] = [];
     let wheelInertiaTimer: number | null = null;
     let inertiaRaf: number | null = null;
-    let inertiaVx = 0;
-    let inertiaVy = 0;
 
     const clearWheelInertia = () => {
       if (wheelInertiaTimer !== null) {
@@ -547,33 +558,53 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
       wheelSamples = [];
     };
 
+    // Smooth exponential-decay inertia animation for 1-finger touch pan & trackpad glide.
+    // Draws directly on each rAF from authoritative `vpStateRef` (avoiding double-rAF / stale React vp oscillation).
     const stopInertia = (sync = true) => {
-      inertiaVx = 0;
-      inertiaVy = 0;
       if (inertiaRaf !== null) {
         window.cancelAnimationFrame(inertiaRaf);
         inertiaRaf = null;
+        if (sync) {
+          setVp(vpStateRef.current);
+        }
       }
-      if (sync) setVp(vpStateRef.current);
     };
     stopInertiaRef.current = () => {
       clearWheelInertia();
-      stopInertia(false);
+      stopInertia(true);
     };
 
-    const startInertia = (vx: number, vy: number) => {
+    const startInertia = (initVx: number, initVy: number) => {
       stopInertia(false);
-      inertiaVx = vx;
-      inertiaVy = vy;
+      if (vpRafRef.current !== null) {
+        window.cancelAnimationFrame(vpRafRef.current);
+        vpRafRef.current = null;
+      }
+      pendingVpRef.current = null;
+
+      let vx = initVx;
+      let vy = initVy;
       let lastT = performance.now();
       const tick = (now: number) => {
         const dt = now - lastT;
         lastT = now;
-        const step = stepInertiaVelocity(inertiaVx, inertiaVy, dt);
-        inertiaVx = step.vx;
-        inertiaVy = step.vy;
+        const step = stepInertiaVelocity(vx, vy, dt);
+        vx = step.vx;
+        vy = step.vy;
         if (Math.abs(step.dx) > 0.01 || Math.abs(step.dy) > 0.01) {
-          scheduleVpUpdate((prev) => ({ ...prev, x: prev.x + step.dx, y: prev.y + step.dy }));
+          const prev = vpStateRef.current;
+          const next: Viewport = {
+            zoom: prev.zoom,
+            x: prev.x + step.dx,
+            y: prev.y + step.dy,
+          };
+          vpStateRef.current = next;
+          viewportRef.current = next;
+          renderParamsRef.current.vp = next;
+          drawCanvasNow();
+          updateCoordsDisplay(
+            screenToWorld({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, next),
+          );
         }
         if (step.active) {
           inertiaRaf = window.requestAnimationFrame(tick);
@@ -1264,7 +1295,7 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
       canvas.removeEventListener('touchend', onTouchEnd);
       canvas.removeEventListener('touchcancel', onTouchCancel);
     };
-  }, [scheduleVpUpdate, updateCoordsDisplay]);
+  }, [scheduleVpUpdate, drawCanvasNow, viewportRef, updateCoordsDisplay]);
 
   // Mouse interaction refs
   const panDragRef = useRef<{ startScreen: Point; startVp: Viewport } | null>(null);
