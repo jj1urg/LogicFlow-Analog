@@ -66,3 +66,22 @@ npm run build   # vp build（プロダクションビルド確認）
 
 - `src/core/` は **DOM 非依存の純粋な TypeScript** に保ちます（将来の MNA ソルバや Rust + WASM 移行、CLI エクスポート対応を想定）。ブラウザ API や React への依存を持ち込まないでください。
 - 仕様変更やコンポーネント・エクスポート仕様の変更を行った場合は、実装とあわせて `docs/features.md` / `docs/architecture.md` / `CHANGELOG.md` を最新状態に保ってください。
+
+---
+
+## 7. LogicFlow-Suite ワークスペース連携（マルチリポジトリ運用）
+
+本リポジトリ（`LogicFlow-Analog/`）は、親ディレクトリ `LogicFlow-Suite/` 配下に配置した **`LogicFlow-Suite.code-workspace`** によるマルチフォルダワークスペースの一部として、中心プロジェクト `../LogicFlow/` と並べて運用します。親ディレクトリ自体は Git / Jujutsu の管理対象外です。
+
+### ワークスペース構成
+
+- `../LogicFlow/`（開発の中心） — デジタル論理回路リアルタイムシミュレータ本体（独立 Git + `jj` リポジトリ）
+  - 詳しいルール・仕様は `../LogicFlow/AGENTS.md` および `../LogicFlow/docs/index.md`、エコシステム全体構想は `../LogicFlow/docs/roadmap.md` を参照してください。
+- `LogicFlow-Analog/`（本リポジトリ） — 出版品質の電気・電子回路図エディタ＆将来アナログ／混在シミュレータ（独立 Git + `jj` リポジトリ）
+  - 詳しい仕様は [`docs/index.md`](./docs/index.md) を参照してください。
+
+### 相互参照・連携時のポイント
+
+- **操作感（UX）の同期**: `../LogicFlow/` 側で操作性（キャンバス操作、パレット、インスペクタ、ショートカット、サイドバー挙動など）が進歩した際に、本リポジトリへ反映する用途で両リポジトリを並べて参照・開発します（意図的な仕様差は上記「3. LogicFlow（デジタル版）との操作感の統一と意図的な差異」に従います）。
+- **VCS 操作の注意**: 親ディレクトリ `LogicFlow-Suite/` 直下には `.git` / `.jj` を作らず、必ず各サブディレクトリ（`LogicFlow/` または `LogicFlow-Analog/`）をルートとして `jj` / `git` コマンドを実行してください。
+- **人間専用ファイルの保護**: 両リポジトリの `docs/main.md`（および `docs/memo.md`）はプロジェクトオーナー専用のため、明示的な指示なしに編集・追記・削除・自動フォーマットを行わないでください。
