@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-04 — v0.4-r0.0 記号名・定数(Value)の TeX 数式記法を大幅拡充（根号・分数・ネスト添字・アクセント・全ギリシャ文字・工学記号）
+
+### 実施内容
+
+- **DOM 非依存の TeX 数式 AST パーサ & 統一ベクタレイアウトエンジン導入** (`src/core/mathLabel.ts`):
+  - 再帰下降パーサ (`parseMathAst`) と純粋レイアウトエンジン (`layoutMathLabel`) を実装し、以下の TeX 記法に完全対応しました：
+    - 平方根・$n$乗根: `\sqrt{2}`, `\sqrt{LC}`, `\sqrt[3]{2}`（ヴィンキュラム横線付きベクタ根号描画）
+    - 縦組み分数: `\frac{1}{sC}`, `\frac{1}{2\pi\sqrt{LC}}`, `\dfrac`, `\tfrac`
+    - ネスト＆同時上付き・下付き: `V_{DD}^+`, `V_{\mathrm{in}}`, `e^{-j\omega t}`, `R_1^2`
+    - アクセント・修飾: `\overline`, `\bar`, `\underline`, `\hat`, `\tilde`, `\vec`, `\dot`, `\ddot`（従来の `~{RST}` も完全互換）
+    - 書体・関数: `\mathrm`, `\text`, `\mathbf`, `\mathit`, `\sin`, `\cos`, `\tan`, `\log`, `\ln`, `\exp` 等
+    - 全ギリシャ文字大小・工学記号: `\alpha`〜`\Omega`、`\parallel`, `\angle`, `\perp`, `\approx`, `\neq`, `\to`, `\Rightarrow`, `\left(..\right)`, スペース（`\,`, `\quad` 等）、外側 `$...$` ラッパー許容
+  - LaTeX (`formatLabelForLatex`) および Typst (`formatLabelForTypst`) 変換も AST ベースへ刷新し、`\sqrt{2}` → `$sqrt(2)$` / `\sqrt[3]{2}` → `$root(3, 2)$` / `\frac{a}{b}` → `$frac(a, b)$` 等へ正確にエクスポートできます。
+- **Canvas 2D / SVG / ラベル配置 / インスペクタ UI の統合** (`src/canvas/renderer.ts`, `src/core/exporters/svg.ts`, `src/core/labelLayout.ts`, `src/components/InspectorPanel.tsx`):
+  - Canvas 描画と SVG 出力の双方を `layoutMathLabel` 駆動へ統一し、根号・分数・アクセントの見た目を一致させました。また SVG バウンディングと 2 行ラベル行間が分数等の高さに自動追従します。
+  - インスペクタの数式チップを拡充（`Ω`, `μ`, `π`, `ω`, `√{}`, `a/b`, `_{}`, `^{}`, `x̄`, `±`, `∥`, `∠`）し、記号名 (`RefDes`)・定数 (`Value`) のどちらのフォーカス欄にもカーソル位置へ直接挿入できるよう改善しました。
+- **ユニットテスト拡充・仕様書更新** (`tests/core.test.ts`, `docs/features.md`):
+  - 根号・分数・ネスト添字・アクセント・工学記号・SVG ベクタ出力・行間自動拡張のテストを追加しました。
+
 ## 2026-12-04 — v0.3-r0.2 OGP プレビュー画像 (`og-image.png`) 作成・OGP メタタグおよび配信ヘッダ整備
 
 ### 実施内容

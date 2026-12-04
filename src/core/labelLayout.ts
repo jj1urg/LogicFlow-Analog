@@ -1,4 +1,5 @@
 import { getComponentBounds } from './catalog';
+import { measureMathLabelBox } from './mathLabel';
 import { ComponentInstance, LabelPosition } from './types';
 
 export interface PlacedText {
@@ -132,7 +133,12 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
       : Math.max(12, Math.min(padX - 4, bounds.width * 0.36 + 6));
   const diagY = Math.max(12, padY - 2);
 
-  const lineGap = 14;
+  const fontSize = 12.5;
+  const metrics = lines.map((l) => measureMathLabelBox(l.text, fontSize, { italic: l.italic }));
+  const lineGap = lines.length >= 2 ? Math.max(14, metrics[0].descent + metrics[1].ascent + 3) : 14;
+  const extraTopDescent =
+    lines.length >= 1 ? Math.max(0, metrics[lines.length - 1].descent - fontSize * 0.55) : 0;
+  const extraBotAscent = lines.length >= 1 ? Math.max(0, metrics[0].ascent - fontSize * 0.55) : 0;
   const out: PlacedText[] = [];
 
   const pushLines = (x: number, baseY: number, align: 'left' | 'center' | 'right') => {
@@ -142,7 +148,7 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
         x,
         y: baseY + idx * lineGap,
         align,
-        fontSize: 12.5,
+        fontSize,
         italic: l.italic,
         bold: false,
       });
@@ -151,10 +157,10 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
 
   switch (resolvedPos) {
     case 'top':
-      pushLines(comp.x, comp.y - padY - (lines.length - 1) * lineGap, 'center');
+      pushLines(comp.x, comp.y - padY - extraTopDescent - (lines.length - 1) * lineGap, 'center');
       break;
     case 'bottom':
-      pushLines(comp.x, comp.y + padY + 8, 'center');
+      pushLines(comp.x, comp.y + padY + 8 + extraBotAscent, 'center');
       break;
     case 'right':
       pushLines(comp.x + padX, comp.y - ((lines.length - 1) * lineGap) / 2, 'left');
@@ -163,16 +169,24 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
       pushLines(comp.x - padX, comp.y - ((lines.length - 1) * lineGap) / 2, 'right');
       break;
     case 'top-right':
-      pushLines(comp.x + diagX, comp.y - diagY - (lines.length - 1) * lineGap, 'left');
+      pushLines(
+        comp.x + diagX,
+        comp.y - diagY - extraTopDescent - (lines.length - 1) * lineGap,
+        'left',
+      );
       break;
     case 'top-left':
-      pushLines(comp.x - diagX, comp.y - diagY - (lines.length - 1) * lineGap, 'right');
+      pushLines(
+        comp.x - diagX,
+        comp.y - diagY - extraTopDescent - (lines.length - 1) * lineGap,
+        'right',
+      );
       break;
     case 'bottom-right':
-      pushLines(comp.x + diagX, comp.y + diagY + 8, 'left');
+      pushLines(comp.x + diagX, comp.y + diagY + 8 + extraBotAscent, 'left');
       break;
     case 'bottom-left':
-      pushLines(comp.x - diagX, comp.y + diagY + 8, 'right');
+      pushLines(comp.x - diagX, comp.y + diagY + 8 + extraBotAscent, 'right');
       break;
   }
 

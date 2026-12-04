@@ -1,6 +1,6 @@
 import { getComponentBounds, getComponentPins, getPinWorldPos, GRID_SIZE } from '../core/catalog';
 import { computeComponentLabels } from '../core/labelLayout';
-import { parseMathLabel } from '../core/mathLabel';
+import { layoutMathLabel } from '../core/mathLabel';
 import { findWireCrossings, findWireJunctions } from '../core/routing';
 import { buildConnectedPinMap, buildSymbolPrimitives, SymbolPrimitive } from '../core/symbols';
 import {
@@ -71,7 +71,7 @@ export function getThemePalette(theme: CanvasTheme): RenderPalette {
 
 const FONT_SERIF = '"STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif';
 
-/** Draw a math/engineering label with subscripts, superscripts, Greek symbols, and overbars */
+/** Draw a TeX math/engineering label (radicals, fractions, scripts, accents, Greek, symbols) */
 export function drawMathText(
   ctx: CanvasRenderingContext2D,
   raw: string,
@@ -86,58 +86,72 @@ export function drawMathText(
     fontFamily?: string;
   },
 ): void {
-  const segs = parseMathLabel(raw);
-  if (segs.length === 0) return;
   const family = options.fontFamily ?? FONT_SERIF;
-  const weight = options.bold ? '600 ' : '';
-  const style = options.italic ? 'italic ' : '';
 
-  const fontFor = (script: 'normal' | 'sub' | 'sup') => {
-    const size = script === 'normal' ? options.fontSize : Math.max(8.5, options.fontSize * 0.72);
-    return `${style}${weight}${size}px ${family}`;
-  };
+  const fontFor = (fontSize: number, style: { italic: boolean; bold: boolean }) =>
+    `${style.italic ? 'italic ' : ''}${style.bold ? '600 ' : ''}${fontSize}px ${family}`;
 
-  let totalW = 0;
-  const widths: number[] = [];
-  for (const s of segs) {
-    ctx.font = fontFor(s.script);
-    const w = ctx.measureText(s.text).width;
-    widths.push(w);
-    totalW += w;
-  }
+  const box = layoutMathLabel(
+    raw,
+    {
+      fontSize: options.fontSize,
+      italic: options.italic ?? false,
+      bold: options.bold ?? false,
+    },
+    (text, fontSize, style) => {
+      ctx.font = fontFor(fontSize, style);
+      return ctx.measureText(text).width;
+    },
+  );
+  if (box.ops.length === 0) return;
 
-  let curX = x;
-  if (options.align === 'center') curX -= totalW / 2;
-  else if (options.align === 'right') curX -= totalW;
+  let originX = x;
+  if (options.align === 'center') originX -= box.width / 2;
+  else if (options.align === 'right') originX -= box.width;
 
+  ctx.save();
   ctx.fillStyle = options.color;
   ctx.strokeStyle = options.color;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'miter';
 
-  for (let i = 0; i < segs.length; i++) {
-    const s = segs[i];
-    const w = widths[i];
-    ctx.font = fontFor(s.script);
-    const dy =
-      s.script === 'sub'
-        ? options.fontSize * 0.28
-        : s.script === 'sup'
-          ? -options.fontSize * 0.3
-          : 0;
-    ctx.fillText(s.text, curX, y + dy);
-    if (s.overbar) {
-      ctx.save();
-      ctx.lineWidth = Math.max(1, options.fontSize * 0.08);
-      const barY = y - options.fontSize * 0.56;
-      ctx.beginPath();
-      ctx.moveTo(curX, barY);
-      ctx.lineTo(curX + w, barY);
-      ctx.stroke();
-      ctx.restore();
+  for (const op of box.ops) {
+    switch (op.kind) {
+      case 'text': {
+        ctx.font = fontFor(op.fontSize, { italic: op.italic, bold: op.bold });
+        ctx.fillText(op.text, originX + op.x, y + op.y);
+        break;
+      }
+      case 'line': {
+        ctx.lineWidth = op.strokeWidth;
+        ctx.beginPath();
+        ctx.moveTo(originX + op.x1, y + op.y1);
+        ctx.lineTo(originX + op.x2, y + op.y2);
+        ctx.stroke();
+        break;
+      }
+      case 'polyline': {
+        if (op.points.length < 2) break;
+        ctx.lineWidth = op.strokeWidth;
+        ctx.beginPath();
+        ctx.moveTo(originX + op.points[0].x, y + op.points[0].y);
+        for (let i = 1; i < op.points.length; i++) {
+          ctx.lineTo(originX + op.points[i].x, y + op.points[i].y);
+        }
+        ctx.stroke();
+        break;
+      }
+      case 'circle': {
+        ctx.beginPath();
+        ctx.arc(originX + op.cx, y + op.cy, op.r, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
     }
-    curX += w;
   }
+  ctx.restore();
 }
 
 function drawPrimitive(

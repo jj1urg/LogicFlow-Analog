@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   FlipHorizontal2,
   FlipVertical2,
@@ -43,11 +43,18 @@ interface InspectorPanelProps {
 }
 
 const MATH_CHIPS = [
-  { label: 'Ω', insert: '\\Omega' },
-  { label: 'μ', insert: '\\mu' },
-  { label: '_{}', insert: '_{}' },
-  { label: '^{}', insert: '^{}' },
-  { label: '~{}', insert: '~{}' },
+  { label: 'Ω', insert: '\\Omega', title: 'オーム (\\Omega)' },
+  { label: 'μ', insert: '\\mu', title: 'マイクロ (\\mu)' },
+  { label: 'π', insert: '\\pi', title: '円周率 (\\pi)' },
+  { label: 'ω', insert: '\\omega', title: '角周波数 (\\omega)' },
+  { label: '√{}', insert: '\\sqrt{}', cursorOffset: 1, title: '平方根 (\\sqrt{...})' },
+  { label: 'a/b', insert: '\\frac{}{}', cursorOffset: 3, title: '分数 (\\frac{分子}{分母})' },
+  { label: '_{}', insert: '_{}', cursorOffset: 1, title: '下付き (_{...})' },
+  { label: '^{}', insert: '^{}', cursorOffset: 1, title: '上付き (^{...})' },
+  { label: 'x̄', insert: '\\overline{}', cursorOffset: 1, title: '上線 (\\overline{...} / ~{...})' },
+  { label: '±', insert: '\\pm', title: 'プラスマイナス (\\pm)' },
+  { label: '∥', insert: '\\parallel', title: '並列記号 (\\parallel)' },
+  { label: '∠', insert: '\\angle', title: '位相角 (\\angle)' },
 ];
 
 const LABEL_GRID_CELLS: Array<{ pos: LabelPosition; glyph: string; title: string }> = [
@@ -78,10 +85,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onRenameSheet,
   onToggleShowPinDots,
 }) => {
+  const [activeMathField, setActiveMathField] = useState<'refDes' | 'value'>('value');
+  const refDesInputRef = useRef<HTMLInputElement>(null);
+  const valueInputRef = useRef<HTMLInputElement>(null);
+
   const selectedComp =
     sheet && selectedComponentIds.size === 1
       ? (sheet.components.find((c) => selectedComponentIds.has(c.id)) ?? null)
       : null;
+
+  const insertMathChip = (insert: string, cursorOffset = 0) => {
+    if (!selectedComp) return;
+    const field: 'refDes' | 'value' =
+      selectedComp.type === 'TEXT_LABEL' ? 'value' : activeMathField;
+    const inputEl = field === 'refDes' ? refDesInputRef.current : valueInputRef.current;
+    const current = field === 'refDes' ? selectedComp.refDes : selectedComp.value;
+    const start = inputEl?.selectionStart ?? current.length;
+    const end = inputEl?.selectionEnd ?? current.length;
+    const next = `${current.slice(0, start)}${insert}${current.slice(end)}`;
+    onUpdateComponent(selectedComp.id, field === 'refDes' ? { refDes: next } : { value: next });
+    const nextCaret = start + insert.length - cursorOffset;
+    requestAnimationFrame(() => {
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
+  };
 
   const selectedWire =
     sheet && selectedComponentIds.size === 0 && selectedWireIds.size === 1
@@ -167,9 +197,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </label>
                 </div>
                 <input
+                  ref={refDesInputRef}
                   className="text-input"
                   value={selectedComp.refDes}
-                  placeholder="例: R_1, V_{DD}, Q_1"
+                  placeholder="例: R_1, V_{DD}, \hat{v}_1"
+                  onFocus={() => setActiveMathField('refDes')}
                   onChange={(e) => onUpdateComponent(selectedComp.id, { refDes: e.target.value })}
                 />
               </div>
@@ -195,21 +227,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 )}
               </div>
               <input
+                ref={valueInputRef}
                 className="text-input"
                 value={selectedComp.value}
-                placeholder="例: 10k\Omega, 100\mu F, G(s)"
+                placeholder="例: 10k\Omega, 100\sqrt{2}, \frac{1}{sC}"
+                onFocus={() => setActiveMathField('value')}
                 onChange={(e) => onUpdateComponent(selectedComp.id, { value: e.target.value })}
               />
-              <div className="math-chip-row" title="クリックで定数欄に数式記号を挿入">
+              <div
+                className="math-chip-row"
+                title={`クリックで${selectedComp.type === 'TEXT_LABEL' || activeMathField === 'value' ? '定数・値' : '記号名'}欄のカーソル位置へTeX記号を挿入`}
+              >
                 {MATH_CHIPS.map((chip) => (
                   <button
                     key={chip.label}
+                    type="button"
                     className="chip-btn"
-                    onClick={() =>
-                      onUpdateComponent(selectedComp.id, {
-                        value: `${selectedComp.value}${chip.insert}`,
-                      })
-                    }
+                    title={chip.title}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertMathChip(chip.insert, chip.cursorOffset ?? 0)}
                   >
                     {chip.label}
                   </button>

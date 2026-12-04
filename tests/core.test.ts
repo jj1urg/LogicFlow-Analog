@@ -22,7 +22,14 @@ import {
 } from '../src/core/exporters/svg';
 import { exportSheetToTypst } from '../src/core/exporters/typst';
 import { computeComponentLabels } from '../src/core/labelLayout';
-import { formatLabelForLatex, formatLabelForTypst, parseMathLabel } from '../src/core/mathLabel';
+import {
+  formatLabelForLatex,
+  formatLabelForTypst,
+  formatPlainMathLabel,
+  layoutMathLabel,
+  parseMathAst,
+  parseMathLabel,
+} from '../src/core/mathLabel';
 import {
   dragWireSegment,
   findWireCrossings,
@@ -287,6 +294,83 @@ describe('Math Labels & Engineering Formatting', () => {
     expect(formatLabelForLatex('10k\\Omega')).toContain('\\Omega');
     expect(formatLabelForTypst('V_{DD}')).toBe('$V_("DD")$');
     expect(formatLabelForTypst('10k\\Omega')).toContain('Omega');
+  });
+
+  it('supports extended TeX syntax: radicals, fractions, nested scripts, accents, functions, and symbols', () => {
+    // Radicals: \sqrt{2}, 100\sqrt{2}\sin(\omega t), \sqrt[3]{2}
+    const sqrtAst = parseMathAst('\\sqrt{2}');
+    expect(sqrtAst[0].kind).toBe('sqrt');
+    const sqrtBox = layoutMathLabel('100\\sqrt{2}\\sin(\\omega t)', { fontSize: 14 });
+    expect(sqrtBox.ops.some((op) => op.kind === 'polyline')).toBe(true);
+    expect(sqrtBox.ops.some((op) => op.kind === 'text' && op.text === 'sin' && !op.italic)).toBe(
+      true,
+    );
+    expect(sqrtBox.ops.some((op) => op.kind === 'text' && op.text === 'ω')).toBe(true);
+    expect(formatLabelForLatex('100\\sqrt{2}\\sin(\\omega t)')).toBe(
+      '$100\\sqrt{2}\\sin(\\omega t)$',
+    );
+    expect(formatLabelForTypst('100\\sqrt{2}\\sin(\\omega t)')).toBe(
+      '$100 sqrt(2) sin ( omega t )$',
+    );
+    expect(formatLabelForLatex('\\sqrt[3]{2}')).toBe('$\\sqrt[3]{2}$');
+    expect(formatLabelForTypst('\\sqrt[3]{2}')).toBe('$root(3, 2)$');
+
+    // Fractions with nested radicals & Greek symbols
+    const fracExpr = '\\frac{1}{2\\pi\\sqrt{LC}}';
+    const fracBox = layoutMathLabel(fracExpr, { fontSize: 14 });
+    expect(fracBox.ops.some((op) => op.kind === 'line')).toBe(true);
+    expect(fracBox.ops.some((op) => op.kind === 'polyline')).toBe(true);
+    expect(fracBox.ascent + fracBox.descent).toBeGreaterThan(20);
+    expect(formatLabelForLatex(fracExpr)).toBe('$\\frac{1}{2\\pi\\sqrt{LC}}$');
+    expect(formatLabelForTypst(fracExpr)).toBe('$frac(1, 2 pi sqrt("LC"))$');
+
+    // Simultaneous sub & sup + nested braces + optional outer $...$
+    expect(formatLabelForLatex('$V_{DD}^+$')).toBe('$V_{\\mathrm{DD}}^{+}$');
+    expect(formatLabelForTypst('V_{DD}^+')).toBe('$V_("DD")^(+)$');
+    expect(formatLabelForLatex('V_{\\mathrm{in}}')).toBe('$V_{\\mathrm{in}}$');
+    expect(formatLabelForLatex('e^{-j\\omega t}')).toBe('$e^{-j\\omega t}$');
+
+    // Accents (\overline, \hat, \vec, \dot, \ddot, \tilde, \underline)
+    const accentBox = layoutMathLabel('\\vec{E} + \\hat{v} + \\ddot{x}', { fontSize: 14 });
+    expect(accentBox.ops.some((op) => op.kind === 'circle')).toBe(true);
+    expect(accentBox.ops.some((op) => op.kind === 'polyline')).toBe(true);
+    expect(formatLabelForLatex('\\vec{E}')).toBe('$\\vec{E}$');
+    expect(formatLabelForTypst('\\vec{E}')).toBe('$arrow(E)$');
+    expect(formatLabelForTypst('\\ddot{x}')).toBe('$dot.double(x)$');
+    expect(formatLabelForTypst('\\overline{RST}')).toBe('$overline("RST")$');
+
+    // Engineering symbols (\parallel, \angle, \approx, \neq)
+    expect(formatPlainMathLabel('R_1 \\parallel R_2')).toContain('∥');
+    expect(formatLabelForLatex('R_1 \\parallel R_2')).toContain('\\parallel');
+    expect(formatLabelForTypst('R_1 \\parallel R_2')).toContain('parallel');
+  });
+
+  it('renders TeX radicals and fractions as crisp vector geometry in SVG and adjusts stacked label spacing', () => {
+    const comp: ComponentInstance = {
+      id: 'v1',
+      type: 'AC_VOLTAGE',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: '\\hat{V}_{\\mathrm{rms}}',
+      value: '\\frac{100\\sqrt{2}}{\\pi}\\,\\mathrm{V}',
+      props: { showRefDes: true, showValue: true, labelPosition: 'top' },
+    };
+    const placed = computeComponentLabels(comp);
+    expect(placed.length).toBe(2);
+    // Fraction value should push the stacked line spacing wider than default 14px
+    expect(placed[1].y - placed[0].y).toBeGreaterThan(14);
+
+    const sheet: SheetDocument = {
+      id: 's_math',
+      name: 'Math',
+      components: [comp],
+      wires: [],
+    };
+    const svg = exportSheetToSvg(sheet, { standard: 'iec' });
+    expect(svg).toContain('class="math-label"');
+    expect(svg).toContain('<polyline');
+    expect(svg).toContain('<line');
   });
 });
 

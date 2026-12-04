@@ -1,6 +1,6 @@
 import { COMPONENT_CATALOG, getComponentBounds } from '../catalog';
 import { computeComponentLabels } from '../labelLayout';
-import { parseMathLabel } from '../mathLabel';
+import { layoutMathLabel, measureMathLabelBox } from '../mathLabel';
 import { findWireCrossings, findWireJunctions } from '../routing';
 import { buildConnectedPinMap, buildSymbolPrimitives, SymbolPrimitive } from '../symbols';
 import {
@@ -40,30 +40,63 @@ function svgMathText(
     fontFamily: string;
   },
 ): string {
-  const segs = parseMathLabel(raw);
-  if (segs.length === 0) return '';
-  const anchor =
-    options.align === 'center' ? 'middle' : options.align === 'right' ? 'end' : 'start';
-  const fontStyle = options.italic ? ' font-style="italic"' : '';
-  const fontWeight = options.bold ? ' font-weight="600"' : '';
+  const box = layoutMathLabel(raw, {
+    fontSize: options.fontSize,
+    italic: options.italic ?? false,
+    bold: options.bold ?? false,
+  });
+  if (box.ops.length === 0) return '';
 
-  const tspans = segs
-    .map((s) => {
-      const text = escXml(s.text);
-      const over = s.overbar ? ' text-decoration="overline"' : '';
-      if (s.script === 'sub') {
-        const subSize = fmt(Math.max(8, options.fontSize * 0.72));
-        return `<tspan font-size="${subSize}" baseline-shift="-28%"${over}>${text}</tspan>`;
-      }
-      if (s.script === 'sup') {
-        const supSize = fmt(Math.max(8, options.fontSize * 0.72));
-        return `<tspan font-size="${supSize}" baseline-shift="34%"${over}>${text}</tspan>`;
-      }
-      return over ? `<tspan${over}>${text}</tspan>` : text;
-    })
-    .join('');
+  let originX = x;
+  if (options.align === 'center') originX -= box.width / 2;
+  else if (options.align === 'right') originX -= box.width;
 
-  return `<text x="${fmt(x)}" y="${fmt(y)}" fill="${options.color}" font-family="${escXml(options.fontFamily)}" font-size="${fmt(options.fontSize)}" text-anchor="${anchor}" dominant-baseline="central"${fontStyle}${fontWeight}>${tspans}</text>`;
+  const escFamily = escXml(options.fontFamily);
+
+  // Fast path: single plain text op emits a clean <text> element directly
+  if (box.ops.length === 1 && box.ops[0].kind === 'text') {
+    const op = box.ops[0];
+    const anchor =
+      options.align === 'center' ? 'middle' : options.align === 'right' ? 'end' : 'start';
+    const fontStyle = op.italic ? ' font-style="italic"' : '';
+    const fontWeight = op.bold ? ' font-weight="600"' : '';
+    return `<text x="${fmt(x)}" y="${fmt(y + op.y)}" fill="${options.color}" font-family="${escFamily}" font-size="${fmt(op.fontSize)}" text-anchor="${anchor}" dominant-baseline="central"${fontStyle}${fontWeight}>${escXml(op.text)}</text>`;
+  }
+
+  const parts: string[] = [];
+  for (const op of box.ops) {
+    switch (op.kind) {
+      case 'text': {
+        const fontStyle = op.italic ? ' font-style="italic"' : '';
+        const fontWeight = op.bold ? ' font-weight="600"' : '';
+        parts.push(
+          `<text x="${fmt(originX + op.x)}" y="${fmt(y + op.y)}" fill="${options.color}" font-family="${escFamily}" font-size="${fmt(op.fontSize)}" text-anchor="start" dominant-baseline="central"${fontStyle}${fontWeight}>${escXml(op.text)}</text>`,
+        );
+        break;
+      }
+      case 'line': {
+        parts.push(
+          `<line x1="${fmt(originX + op.x1)}" y1="${fmt(y + op.y1)}" x2="${fmt(originX + op.x2)}" y2="${fmt(y + op.y2)}" stroke="${options.color}" stroke-width="${fmt(op.strokeWidth)}" stroke-linecap="round" />`,
+        );
+        break;
+      }
+      case 'polyline': {
+        const pts = op.points.map((p) => `${fmt(originX + p.x)},${fmt(y + p.y)}`).join(' ');
+        parts.push(
+          `<polyline points="${pts}" fill="none" stroke="${options.color}" stroke-width="${fmt(op.strokeWidth)}" stroke-linejoin="miter" stroke-linecap="round" />`,
+        );
+        break;
+      }
+      case 'circle': {
+        parts.push(
+          `<circle cx="${fmt(originX + op.cx)}" cy="${fmt(y + op.cy)}" r="${fmt(op.r)}" fill="${options.color}" />`,
+        );
+        break;
+      }
+    }
+  }
+
+  return `<g class="math-label">${parts.join('')}</g>`;
 }
 
 function primitiveToSvg(
@@ -259,17 +292,22 @@ export function computeSheetContentBounds(sheet: SheetDocument): {
     include(b.x, b.y);
     include(b.x + b.width, b.y + b.height);
     for (const lbl of computeComponentLabels(comp)) {
-      const approxW = Math.max(24, lbl.text.length * lbl.fontSize * 0.62);
-      const halfH = lbl.fontSize * 0.75;
+      const m = measureMathLabelBox(lbl.text, lbl.fontSize, {
+        italic: lbl.italic,
+        bold: lbl.bold,
+      });
+      const approxW = Math.max(20, m.width + 4);
+      const topH = Math.max(lbl.fontSize * 0.75, m.ascent + 2);
+      const botH = Math.max(lbl.fontSize * 0.75, m.descent + 2);
       if (lbl.align === 'center') {
-        include(lbl.x - approxW / 2, lbl.y - halfH);
-        include(lbl.x + approxW / 2, lbl.y + halfH);
+        include(lbl.x - approxW / 2, lbl.y - topH);
+        include(lbl.x + approxW / 2, lbl.y + botH);
       } else if (lbl.align === 'left') {
-        include(lbl.x, lbl.y - halfH);
-        include(lbl.x + approxW, lbl.y + halfH);
+        include(lbl.x, lbl.y - topH);
+        include(lbl.x + approxW, lbl.y + botH);
       } else {
-        include(lbl.x - approxW, lbl.y - halfH);
-        include(lbl.x, lbl.y + halfH);
+        include(lbl.x - approxW, lbl.y - topH);
+        include(lbl.x, lbl.y + botH);
       }
     }
   }
