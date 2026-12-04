@@ -2,10 +2,12 @@ import { COMPONENT_CATALOG, getComponentBounds } from '../catalog';
 import { computeComponentLabels } from '../labelLayout';
 import { parseMathLabel } from '../mathLabel';
 import { findWireCrossings, findWireJunctions } from '../routing';
-import { buildSymbolPrimitives, SymbolPrimitive } from '../symbols';
+import { buildConnectedPinMap, buildSymbolPrimitives, SymbolPrimitive } from '../symbols';
 import {
   ComponentInstance,
   ComponentType,
+  ExportAspectRatio,
+  Rect,
   SheetDocument,
   SvgExportOptions,
   SymbolStandard,
@@ -174,7 +176,6 @@ function wireToSvg(
     `<path d="${cmds.join(' ')}" fill="none" stroke="${strokeColor}" stroke-width="${fmt(strokeWidth)}" stroke-linejoin="miter" stroke-linecap="square" />`,
   ];
 
-  // Wire arrow
   if (wire.arrow && wire.arrow !== 'none') {
     let bestSeg = 0;
     let bestLen = -1;
@@ -206,7 +207,6 @@ function wireToSvg(
     }
   }
 
-  // Wire net label
   if (wire.netLabel?.trim()) {
     let bestSeg = 0;
     let bestLen = -1;
@@ -292,6 +292,136 @@ export function computeSheetContentBounds(sheet: SheetDocument): {
   return { minX, minY, maxX, maxY };
 }
 
+export function resolveAspectRatioValue(
+  ratio: ExportAspectRatio | undefined,
+  customW = 16,
+  customH = 9,
+): number | null {
+  switch (ratio ?? 'auto') {
+    case 'auto':
+      return null;
+    case '16:9':
+      return 16 / 9;
+    case '4:3':
+      return 4 / 3;
+    case '3:2':
+      return 3 / 2;
+    case '1:1':
+      return 1;
+    case '4:5':
+      return 4 / 5;
+    case '3:4':
+      return 3 / 4;
+    case 'custom': {
+      const w = Number.isFinite(customW) && customW > 0 ? customW : 16;
+      const h = Number.isFinite(customH) && customH > 0 ? customH : 9;
+      return Math.max(0.15, Math.min(8, w / h));
+    }
+  }
+}
+
+export interface ExportFramingResult {
+  /** Tight schematic bounds + padding */
+  contentBox: Rect;
+  /** Final exported viewBox after aspect ratio, fit mode, zoom, and crop offset */
+  exportBox: Rect;
+  /** Union of contentBox and exportBox for crop-preview visualization */
+  previewBox: Rect;
+  /** True when exportBox clips part of contentBox */
+  clipped: boolean;
+}
+
+export function computeExportViewBox(
+  sheet: SheetDocument,
+  partialOptions: Partial<SvgExportOptions> = {},
+): ExportFramingResult {
+  const opts: SvgExportOptions = { ...DEFAULT_SVG_EXPORT_OPTIONS, ...partialOptions };
+  const bounds = computeSheetContentBounds(sheet);
+  const contentBox: Rect = {
+    x: bounds.minX - opts.padding,
+    y: bounds.minY - opts.padding,
+    width: Math.max(40, bounds.maxX - bounds.minX + opts.padding * 2),
+    height: Math.max(40, bounds.maxY - bounds.minY + opts.padding * 2),
+  };
+
+  const targetRatio = resolveAspectRatioValue(
+    opts.aspectRatio,
+    opts.customAspectWidth,
+    opts.customAspectHeight,
+  );
+
+  if (targetRatio === null) {
+    return {
+      contentBox,
+      exportBox: { ...contentBox },
+      previewBox: { ...contentBox },
+      clipped: false,
+    };
+  }
+
+  const fitMode = opts.aspectFitMode ?? 'contain';
+  const curRatio = contentBox.width / contentBox.height;
+  let ew = contentBox.width;
+  let eh = contentBox.height;
+
+  if (fitMode === 'crop') {
+    if (curRatio > targetRatio) {
+      ew = contentBox.height * targetRatio;
+    } else {
+      eh = contentBox.width / targetRatio;
+    }
+  } else {
+    // contain: expand canvas cleanly to fit full schematic without clipping
+    if (curRatio < targetRatio) {
+      ew = contentBox.height * targetRatio;
+    } else {
+      eh = contentBox.width / targetRatio;
+    }
+  }
+
+  const zoom = Math.max(0.4, Math.min(4, opts.cropZoom ?? 1));
+  if (fitMode === 'crop' && zoom !== 1) {
+    ew /= zoom;
+    eh /= zoom;
+  }
+
+  const cx =
+    contentBox.x + contentBox.width / 2 + (fitMode === 'crop' ? (opts.cropOffsetX ?? 0) : 0);
+  const cy =
+    contentBox.y + contentBox.height / 2 + (fitMode === 'crop' ? (opts.cropOffsetY ?? 0) : 0);
+
+  const exportBox: Rect = {
+    x: cx - ew / 2,
+    y: cy - eh / 2,
+    width: Math.max(20, ew),
+    height: Math.max(20, eh),
+  };
+
+  const eps = 0.5;
+  const clipped =
+    exportBox.x > contentBox.x + eps ||
+    exportBox.y > contentBox.y + eps ||
+    exportBox.x + exportBox.width < contentBox.x + contentBox.width - eps ||
+    exportBox.y + exportBox.height < contentBox.y + contentBox.height - eps;
+
+  const pMinX = Math.min(contentBox.x, exportBox.x);
+  const pMinY = Math.min(contentBox.y, exportBox.y);
+  const pMaxX = Math.max(contentBox.x + contentBox.width, exportBox.x + exportBox.width);
+  const pMaxY = Math.max(contentBox.y + contentBox.height, exportBox.y + exportBox.height);
+
+  return {
+    contentBox,
+    exportBox,
+    previewBox: {
+      x: pMinX,
+      y: pMinY,
+      width: Math.max(40, pMaxX - pMinX),
+      height: Math.max(40, pMaxY - pMinY),
+    },
+    clipped,
+  };
+}
+
 export const DEFAULT_SVG_EXPORT_OPTIONS: SvgExportOptions = {
   standard: 'iec',
   transparentBackground: false,
@@ -302,31 +432,21 @@ export const DEFAULT_SVG_EXPORT_OPTIONS: SvgExportOptions = {
   crossingStyle: 'straight',
   fontFamily: 'serif',
   scale: 1,
+  aspectRatio: 'auto',
+  customAspectWidth: 16,
+  customAspectHeight: 9,
+  aspectFitMode: 'contain',
+  cropOffsetX: 0,
+  cropOffsetY: 0,
+  cropZoom: 1,
 };
 
-/**
- * Export a schematic sheet as a crisp, standalone publication-quality SVG.
- * White or transparent background selectable; crisp black lines and sharp 90° wire corners.
- */
-export function exportSheetToSvg(
+function buildSheetSvgBody(
   sheet: SheetDocument,
-  partialOptions: Partial<SvgExportOptions> = {},
-): string {
-  const opts: SvgExportOptions = { ...DEFAULT_SVG_EXPORT_OPTIONS, ...partialOptions };
-  const fontFamily =
-    opts.fontFamily === 'serif'
-      ? "'STIX Two Text', 'Times New Roman', Georgia, serif"
-      : "'Inter', 'Helvetica Neue', Arial, sans-serif";
-
-  const bounds = computeSheetContentBounds(sheet);
-  const vx = bounds.minX - opts.padding;
-  const vy = bounds.minY - opts.padding;
-  const vw = Math.max(40, bounds.maxX - bounds.minX + opts.padding * 2);
-  const vh = Math.max(40, bounds.maxY - bounds.minY + opts.padding * 2);
-  const outW = vw * opts.scale;
-  const outH = vh * opts.scale;
-  const bgFill = opts.transparentBackground ? 'none' : opts.backgroundColor;
-
+  opts: SvgExportOptions,
+  fontFamily: string,
+  bgFill: string,
+): { wireSvg: string; junctionSvg: string; compSvg: string } {
   const crossings = opts.crossingStyle === 'bridge' ? findWireCrossings(sheet.wires) : [];
   const bridgeMap = new Map<string, number[]>();
   for (const c of crossings) {
@@ -339,6 +459,7 @@ export function exportSheetToSvg(
     arr.push(c.x);
   }
   const junctions = findWireJunctions(sheet.wires);
+  const connectedPinsByComp = buildConnectedPinMap(sheet);
 
   const wireSvg = sheet.wires
     .map((w) =>
@@ -353,13 +474,12 @@ export function exportSheetToSvg(
 
   const compSvg = sheet.components
     .map((comp) => {
-      const prims = buildSymbolPrimitives(comp, opts.standard);
+      const prims = buildSymbolPrimitives(comp, opts.standard, connectedPinsByComp.get(comp.id));
       const transforms: string[] = [`translate(${fmt(comp.x)}, ${fmt(comp.y)})`];
       if (comp.rotation !== 0) transforms.push(`rotate(${comp.rotation})`);
       if (comp.flipX || comp.flipY) {
         transforms.push(`scale(${comp.flipX ? -1 : 1}, ${comp.flipY ? -1 : 1})`);
       }
-      // For open-circle PORT, keep white/opaque interior if opaque background, else none
       const primStr = prims
         .map((p) => primitiveToSvg(p, opts.strokeWidth, opts.strokeColor, bgFill, fontFamily, comp))
         .join('\n      ');
@@ -385,12 +505,38 @@ export function exportSheetToSvg(
     })
     .join('\n  ');
 
+  return { wireSvg, junctionSvg, compSvg };
+}
+
+/**
+ * Export a schematic sheet as a crisp, standalone publication-quality SVG.
+ * White or transparent background selectable; crisp black lines and sharp 90° wire corners.
+ * Supports custom aspect ratios (contain / crop) while defaulting to tight auto-fit.
+ */
+export function exportSheetToSvg(
+  sheet: SheetDocument,
+  partialOptions: Partial<SvgExportOptions> = {},
+): string {
+  const opts: SvgExportOptions = { ...DEFAULT_SVG_EXPORT_OPTIONS, ...partialOptions };
+  const fontFamily =
+    opts.fontFamily === 'serif'
+      ? "'STIX Two Text', 'Times New Roman', Georgia, serif"
+      : "'Inter', 'Helvetica Neue', Arial, sans-serif";
+
+  const { exportBox } = computeExportViewBox(sheet, opts);
+  const { x: vx, y: vy, width: vw, height: vh } = exportBox;
+  const outW = vw * opts.scale;
+  const outH = vh * opts.scale;
+  const bgFill = opts.transparentBackground ? 'none' : opts.backgroundColor;
+
+  const { wireSvg, junctionSvg, compSvg } = buildSheetSvgBody(sheet, opts, fontFamily, bgFill);
+
   const bgRect = opts.transparentBackground
     ? ''
     : `\n  <rect x="${fmt(vx)}" y="${fmt(vy)}" width="${fmt(vw)}" height="${fmt(vh)}" fill="${opts.backgroundColor}" />`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(outW)}" height="${fmt(outH)}" viewBox="${fmt(vx)} ${fmt(vy)} ${fmt(vw)} ${fmt(vh)}">${bgRect}
+<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(outW)}" height="${fmt(outH)}" viewBox="${fmt(vx)} ${fmt(vy)} ${fmt(vw)} ${fmt(vh)}" overflow="hidden">${bgRect}
   <g id="wires">
     ${wireSvg}
   </g>
@@ -402,6 +548,64 @@ export function exportSheetToSvg(
   </g>
 </svg>
 `;
+}
+
+/**
+ * Render an SVG preview showing the FULL schematic plus a crisp frame and shaded
+ * outer mask indicating exactly which regions will be cropped out when exporting.
+ */
+export function exportSheetToCropPreviewSvg(
+  sheet: SheetDocument,
+  partialOptions: Partial<SvgExportOptions> = {},
+): { svg: string; framing: ExportFramingResult } {
+  const opts: SvgExportOptions = { ...DEFAULT_SVG_EXPORT_OPTIONS, ...partialOptions };
+  const fontFamily =
+    opts.fontFamily === 'serif'
+      ? "'STIX Two Text', 'Times New Roman', Georgia, serif"
+      : "'Inter', 'Helvetica Neue', Arial, sans-serif";
+
+  const framing = computeExportViewBox(sheet, opts);
+  const { previewBox, exportBox } = framing;
+  const pad = 12;
+  const pvX = previewBox.x - pad;
+  const pvY = previewBox.y - pad;
+  const pvW = previewBox.width + pad * 2;
+  const pvH = previewBox.height + pad * 2;
+  const bgFill = opts.transparentBackground ? 'none' : opts.backgroundColor;
+
+  const { wireSvg, junctionSvg, compSvg } = buildSheetSvgBody(sheet, opts, fontFamily, bgFill);
+
+  // Even-odd compound path shades everything OUTSIDE exportBox so clipped regions are unmistakably visible
+  const outerRectPath = `M ${fmt(pvX)} ${fmt(pvY)} H ${fmt(pvX + pvW)} V ${fmt(pvY + pvH)} H ${fmt(pvX)} Z`;
+  const innerRectPath = `M ${fmt(exportBox.x)} ${fmt(exportBox.y)} H ${fmt(exportBox.x + exportBox.width)} V ${fmt(exportBox.y + exportBox.height)} H ${fmt(exportBox.x)} Z`;
+
+  const showOverlay = (opts.aspectRatio ?? 'auto') !== 'auto';
+  const frameStroke = framing.clipped ? '#f59e0b' : '#0284c7';
+
+  const bgRect = opts.transparentBackground
+    ? ''
+    : `\n  <rect x="${fmt(exportBox.x)}" y="${fmt(exportBox.y)}" width="${fmt(exportBox.width)}" height="${fmt(exportBox.height)}" fill="${opts.backgroundColor}" />`;
+
+  const overlaySvg = showOverlay
+    ? `\n  <g id="export-frame-overlay" pointer-events="none">
+    <path d="${outerRectPath} ${innerRectPath}" fill="rgba(15, 23, 42, 0.42)" fill-rule="evenodd" />
+    <rect x="${fmt(exportBox.x)}" y="${fmt(exportBox.y)}" width="${fmt(exportBox.width)}" height="${fmt(exportBox.height)}" fill="none" stroke="${frameStroke}" stroke-width="2" stroke-dasharray="6 4" />
+  </g>`
+    : '';
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(pvW)}" height="${fmt(pvH)}" viewBox="${fmt(pvX)} ${fmt(pvY)} ${fmt(pvW)} ${fmt(pvH)}">${bgRect}
+  <g id="wires">
+    ${wireSvg}
+  </g>
+  <g id="junctions">
+    ${junctionSvg}
+  </g>
+  <g id="components">
+  ${compSvg}
+  </g>${overlaySvg}
+</svg>`;
+
+  return { svg, framing };
 }
 
 /** Generate a tiny inline SVG string for palette preview thumbnails */
@@ -417,15 +621,21 @@ export function buildPaletteIconSvg(type: ComponentType, standard: SymbolStandar
     value:
       type === 'CTRL_BLOCK'
         ? 'G(s)'
-        : type === 'CTRL_GAIN'
-          ? 'K'
-          : type === 'TEXT_LABEL'
-            ? 'f(x)'
-            : '',
+        : type === 'CTRL_INTEGRATOR'
+          ? '1/s'
+          : type === 'CTRL_GAIN'
+            ? 'K'
+            : type === 'TEXT_LABEL'
+              ? 'f(x)'
+              : '',
     props: {
       ...entry.defaultProps,
       showRefDes: false,
-      showValue: type === 'CTRL_BLOCK' || type === 'CTRL_GAIN' || type === 'TEXT_LABEL',
+      showValue:
+        type === 'CTRL_BLOCK' ||
+        type === 'CTRL_INTEGRATOR' ||
+        type === 'CTRL_GAIN' ||
+        type === 'TEXT_LABEL',
     },
   };
   const prims = buildSymbolPrimitives(dummy, standard);
@@ -435,7 +645,10 @@ export function buildPaletteIconSvg(type: ComponentType, standard: SymbolStandar
     .map((p) => primitiveToSvg(p, 2.2, 'currentColor', 'none', 'Georgia, serif', dummy))
     .join('');
   const labelStr =
-    type === 'CTRL_BLOCK' || type === 'CTRL_GAIN' || type === 'TEXT_LABEL'
+    type === 'CTRL_BLOCK' ||
+    type === 'CTRL_INTEGRATOR' ||
+    type === 'CTRL_GAIN' ||
+    type === 'TEXT_LABEL'
       ? svgMathText(dummy.value, 0, 0, {
           fontSize: 15,
           color: 'currentColor',

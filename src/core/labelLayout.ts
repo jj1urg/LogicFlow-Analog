@@ -11,8 +11,28 @@ export interface PlacedText {
   bold: boolean;
 }
 
+const SOURCE_TYPES = new Set([
+  'DC_VOLTAGE',
+  'BATTERY',
+  'AC_VOLTAGE',
+  'PULSE_SOURCE',
+  'CURRENT_SOURCE',
+  'DEP_VOLTAGE',
+  'DEP_CURRENT',
+]);
+
+const TRANSISTOR_TYPES = new Set([
+  'BJT_NPN',
+  'BJT_PNP',
+  'MOSFET_N',
+  'MOSFET_P',
+  'JFET_N',
+  'JFET_P',
+]);
+
 /**
  * Compute deterministic world-space label placements (RefDes & Value)
+ * supporting all 8 compass neighbors around a component,
  * shared identically by Canvas 2D rendering and publication SVG export.
  */
 export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
@@ -36,7 +56,7 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
     ];
   }
 
-  if (comp.type === 'CTRL_BLOCK' || comp.type === 'CTRL_GAIN') {
+  if (comp.type === 'CTRL_BLOCK' || comp.type === 'CTRL_INTEGRATOR' || comp.type === 'CTRL_GAIN') {
     const txt = comp.value || comp.refDes;
     if (!txt) return [];
     return [
@@ -67,26 +87,17 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
   let resolvedPos: Exclude<LabelPosition, 'auto' | 'hidden'>;
   if (pos !== 'auto') {
     resolvedPos = pos;
-  } else if (comp.type === 'VCC') {
+  } else if (comp.type === 'VCC' || comp.type === 'TEST_POINT') {
     resolvedPos = 'top';
   } else if (comp.type === 'PORT') {
     resolvedPos = 'left';
   } else if (comp.type === 'NET_LABEL' || comp.type === 'CURRENT_ARROW') {
     resolvedPos = 'top';
-  } else if (
-    comp.type === 'DC_VOLTAGE' ||
-    comp.type === 'AC_VOLTAGE' ||
-    comp.type === 'CURRENT_SOURCE' ||
-    comp.type === 'DEP_VOLTAGE' ||
-    comp.type === 'DEP_CURRENT'
-  ) {
+  } else if (comp.type === 'VOLTAGE_ARROW') {
+    resolvedPos = isVertical ? 'top' : 'right';
+  } else if (SOURCE_TYPES.has(comp.type)) {
     resolvedPos = isVertical ? 'top' : 'left';
-  } else if (
-    comp.type === 'BJT_NPN' ||
-    comp.type === 'BJT_PNP' ||
-    comp.type === 'MOSFET_N' ||
-    comp.type === 'MOSFET_P'
-  ) {
+  } else if (TRANSISTOR_TYPES.has(comp.type)) {
     resolvedPos = comp.flipX ? 'left' : 'right';
   } else {
     resolvedPos = isVertical ? 'right' : 'top';
@@ -94,80 +105,75 @@ export function computeComponentLabels(comp: ComponentInstance): PlacedText[] {
 
   // Tight offsets around visual symbol edges
   const padX =
-    comp.type === 'PORT' || comp.type === 'NET_LABEL'
+    comp.type === 'PORT' || comp.type === 'NET_LABEL' || comp.type === 'TEST_POINT'
       ? 10
-      : comp.type === 'DC_VOLTAGE' ||
-          comp.type === 'AC_VOLTAGE' ||
-          comp.type === 'CURRENT_SOURCE' ||
-          comp.type === 'DEP_VOLTAGE' ||
-          comp.type === 'DEP_CURRENT'
-        ? 28
-        : bounds.width / 2 + 6;
+      : comp.type === 'VOLTAGE_ARROW'
+        ? bounds.width / 2 + 4
+        : SOURCE_TYPES.has(comp.type)
+          ? 28
+          : bounds.width / 2 + 6;
   const padY =
     comp.type === 'PORT' || comp.type === 'NET_LABEL'
       ? 14
-      : comp.type === 'VCC'
-        ? 14
-        : comp.type === 'CURRENT_ARROW'
-          ? 12
-          : bounds.height / 2 + 4;
+      : comp.type === 'TEST_POINT'
+        ? 24
+        : comp.type === 'VCC'
+          ? 14
+          : comp.type === 'CURRENT_ARROW'
+            ? 12
+            : comp.type === 'VOLTAGE_ARROW'
+              ? bounds.height / 2 + 4
+              : bounds.height / 2 + 4;
+
+  // Compact diagonal anchor near symbol corners so labels hug the body without overlapping leads
+  const diagX =
+    comp.type === 'PORT' || comp.type === 'NET_LABEL' || comp.type === 'TEST_POINT'
+      ? 8
+      : Math.max(12, Math.min(padX - 4, bounds.width * 0.36 + 6));
+  const diagY = Math.max(12, padY - 2);
 
   const lineGap = 14;
   const out: PlacedText[] = [];
 
-  if (resolvedPos === 'top') {
-    const baseY = comp.y - padY - (lines.length - 1) * lineGap;
+  const pushLines = (x: number, baseY: number, align: 'left' | 'center' | 'right') => {
     lines.forEach((l, idx) => {
       out.push({
         text: l.text,
-        x: comp.x,
+        x,
         y: baseY + idx * lineGap,
-        align: 'center',
+        align,
         fontSize: 12.5,
         italic: l.italic,
         bold: false,
       });
     });
-  } else if (resolvedPos === 'bottom') {
-    const baseY = comp.y + padY + 8;
-    lines.forEach((l, idx) => {
-      out.push({
-        text: l.text,
-        x: comp.x,
-        y: baseY + idx * lineGap,
-        align: 'center',
-        fontSize: 12.5,
-        italic: l.italic,
-        bold: false,
-      });
-    });
-  } else if (resolvedPos === 'right') {
-    const startY = comp.y - ((lines.length - 1) * lineGap) / 2;
-    lines.forEach((l, idx) => {
-      out.push({
-        text: l.text,
-        x: comp.x + padX,
-        y: startY + idx * lineGap,
-        align: 'left',
-        fontSize: 12.5,
-        italic: l.italic,
-        bold: false,
-      });
-    });
-  } else {
-    // left
-    const startY = comp.y - ((lines.length - 1) * lineGap) / 2;
-    lines.forEach((l, idx) => {
-      out.push({
-        text: l.text,
-        x: comp.x - padX,
-        y: startY + idx * lineGap,
-        align: 'right',
-        fontSize: 12.5,
-        italic: l.italic,
-        bold: false,
-      });
-    });
+  };
+
+  switch (resolvedPos) {
+    case 'top':
+      pushLines(comp.x, comp.y - padY - (lines.length - 1) * lineGap, 'center');
+      break;
+    case 'bottom':
+      pushLines(comp.x, comp.y + padY + 8, 'center');
+      break;
+    case 'right':
+      pushLines(comp.x + padX, comp.y - ((lines.length - 1) * lineGap) / 2, 'left');
+      break;
+    case 'left':
+      pushLines(comp.x - padX, comp.y - ((lines.length - 1) * lineGap) / 2, 'right');
+      break;
+    case 'top-right':
+      pushLines(comp.x + diagX, comp.y - diagY - (lines.length - 1) * lineGap, 'left');
+      break;
+    case 'top-left':
+      pushLines(comp.x - diagX, comp.y - diagY - (lines.length - 1) * lineGap, 'right');
+      break;
+    case 'bottom-right':
+      pushLines(comp.x + diagX, comp.y + diagY + 8, 'left');
+      break;
+    case 'bottom-left':
+      pushLines(comp.x - diagX, comp.y + diagY + 8, 'right');
+      break;
   }
 
   return out;

@@ -1,6 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, PanelLeft, Search } from 'lucide-react';
-import { CATEGORY_LABELS, COMPONENT_CATALOG, ORDERED_CATEGORIES } from '../core/catalog';
+import {
+  CATEGORY_LABELS,
+  CATEGORY_SUBCATEGORIES,
+  COMPONENT_CATALOG,
+  ORDERED_CATEGORIES,
+  SUBCATEGORY_LABELS,
+} from '../core/catalog';
 import { buildPaletteIconSvg } from '../core/exporters/svg';
 import { ComponentType, SymbolStandard } from '../core/types';
 
@@ -43,6 +49,7 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsedSub, setCollapsedSub] = useState<Record<string, boolean>>({});
   const suppressClickRef = useRef(false);
 
   const q = query.trim().toLowerCase();
@@ -50,16 +57,27 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
   const grouped = useMemo(() => {
     const entries = Object.values(COMPONENT_CATALOG);
     return ORDERED_CATEGORIES.map((cat) => {
-      const items = entries.filter(
-        (e) =>
-          e.category === cat &&
-          (!q ||
-            e.name.toLowerCase().includes(q) ||
-            e.shortName.toLowerCase().includes(q) ||
-            e.description.toLowerCase().includes(q)),
-      );
-      return { cat, label: CATEGORY_LABELS[cat], items };
-    }).filter((g) => g.items.length > 0);
+      const catLabel = CATEGORY_LABELS[cat];
+      const subcats = CATEGORY_SUBCATEGORIES[cat]
+        .map((sub) => {
+          const subLabel = SUBCATEGORY_LABELS[sub];
+          const items = entries.filter(
+            (e) =>
+              e.category === cat &&
+              e.subcategory === sub &&
+              (!q ||
+                e.name.toLowerCase().includes(q) ||
+                e.shortName.toLowerCase().includes(q) ||
+                e.description.toLowerCase().includes(q) ||
+                subLabel.toLowerCase().includes(q) ||
+                catLabel.toLowerCase().includes(q)),
+          );
+          return { sub, label: subLabel, items };
+        })
+        .filter((s) => s.items.length > 0);
+      const totalCount = subcats.reduce((acc, s) => acc + s.items.length, 0);
+      return { cat, label: catLabel, subcats, totalCount };
+    }).filter((g) => g.totalCount > 0);
   }, [q]);
 
   const iconMap = useMemo(() => {
@@ -173,6 +191,45 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
     window.addEventListener('touchcancel', onCancel);
   };
 
+  const renderPaletteItem = (item: (typeof COMPONENT_CATALOG)[ComponentType]) => (
+    <div
+      key={item.type}
+      className="palette-item"
+      draggable={hasActiveCanvas}
+      onClick={() => {
+        if (suppressClickRef.current) return;
+        onQuickAdd(item.type);
+      }}
+      onTouchStart={(e) => handleTouchStartItem(e, item.type)}
+      onDragStart={(e) => {
+        if (!hasActiveCanvas) {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.setData('application/x-logicflow-analog', item.type);
+        e.dataTransfer.effectAllowed = 'copyMove';
+        e.dataTransfer.setDragImage(getTransparentDragImg(), 0, 0);
+        onDragStartComponent({ type: item.type }, e.clientX, e.clientY);
+      }}
+      onDrag={(e) => {
+        if (e.clientX !== 0 || e.clientY !== 0) {
+          onDragMoveComponent(e.clientX, e.clientY);
+        }
+      }}
+      onDragEnd={onDragEndComponent}
+      title={`${item.name}\n${item.description}\nクリックで配置 / ドラッグで任意位置へ配置`}
+    >
+      <div
+        className="palette-icon-box"
+        dangerouslySetInnerHTML={{ __html: iconMap[item.type] ?? '' }}
+      />
+      <div className="palette-item-meta">
+        <div className="palette-item-name">{item.name}</div>
+        <div className="palette-item-desc">{item.description}</div>
+      </div>
+    </div>
+  );
+
   return (
     <aside className="palette-panel">
       <div className="panel-header">
@@ -199,13 +256,14 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="素子を検索 (抵抗, MOSFET, OpAmp...)"
+          placeholder="素子・サブカテゴリを検索 (抵抗, 電圧矢印, 電池...)"
         />
       </div>
 
       <div className="palette-scroll">
         {grouped.map((group) => {
           const isCollapsed = Boolean(collapsed[group.cat]) && !q;
+          const showSubHeaders = group.subcats.length > 1;
           return (
             <div key={group.cat} className="palette-category">
               <button
@@ -214,49 +272,39 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
               >
                 {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                 <span>{group.label}</span>
-                <span className="cat-count">{group.items.length}</span>
+                <span className="cat-count">{group.totalCount}</span>
               </button>
 
               {!isCollapsed && (
-                <div className="category-items">
-                  {group.items.map((item) => (
-                    <div
-                      key={item.type}
-                      className="palette-item"
-                      draggable={hasActiveCanvas}
-                      onClick={() => {
-                        if (suppressClickRef.current) return;
-                        onQuickAdd(item.type);
-                      }}
-                      onTouchStart={(e) => handleTouchStartItem(e, item.type)}
-                      onDragStart={(e) => {
-                        if (!hasActiveCanvas) {
-                          e.preventDefault();
-                          return;
-                        }
-                        e.dataTransfer.setData('application/x-logicflow-analog', item.type);
-                        e.dataTransfer.effectAllowed = 'copyMove';
-                        e.dataTransfer.setDragImage(getTransparentDragImg(), 0, 0);
-                        onDragStartComponent({ type: item.type }, e.clientX, e.clientY);
-                      }}
-                      onDrag={(e) => {
-                        if (e.clientX !== 0 || e.clientY !== 0) {
-                          onDragMoveComponent(e.clientX, e.clientY);
-                        }
-                      }}
-                      onDragEnd={onDragEndComponent}
-                      title={`${item.name}\n${item.description}\nクリックで配置 / ドラッグで任意位置へ配置`}
-                    >
-                      <div
-                        className="palette-icon-box"
-                        dangerouslySetInnerHTML={{ __html: iconMap[item.type] ?? '' }}
-                      />
-                      <div className="palette-item-meta">
-                        <div className="palette-item-name">{item.name}</div>
-                        <div className="palette-item-desc">{item.description}</div>
+                <div className="category-body">
+                  {group.subcats.map((subGroup) => {
+                    if (!showSubHeaders) {
+                      return (
+                        <div key={subGroup.sub} className="category-items">
+                          {subGroup.items.map(renderPaletteItem)}
+                        </div>
+                      );
+                    }
+                    const subKey = `${group.cat}:${subGroup.sub}`;
+                    const isSubCollapsed = Boolean(collapsedSub[subKey]) && !q;
+                    return (
+                      <div key={subGroup.sub} className="palette-subcategory">
+                        <button
+                          className="subcategory-header"
+                          onClick={() => setCollapsedSub((p) => ({ ...p, [subKey]: !p[subKey] }))}
+                        >
+                          {isSubCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                          <span>{subGroup.label}</span>
+                          <span className="cat-count">{subGroup.items.length}</span>
+                        </button>
+                        {!isSubCollapsed && (
+                          <div className="category-items sub-items">
+                            {subGroup.items.map(renderPaletteItem)}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

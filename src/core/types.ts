@@ -4,35 +4,99 @@ export type CrossingStyle = 'straight' | 'bridge';
 export type RouteMode = 'grid' | 'free';
 export type InputMode = 'auto' | 'trackpad' | 'mouse';
 export type PinSide = 'left' | 'right' | 'top' | 'bottom';
-export type LabelPosition = 'auto' | 'top' | 'bottom' | 'left' | 'right' | 'hidden';
+export type LabelPosition =
+  | 'auto'
+  | 'top'
+  | 'top-right'
+  | 'right'
+  | 'bottom-right'
+  | 'bottom'
+  | 'bottom-left'
+  | 'left'
+  | 'top-left'
+  | 'hidden';
 export type Rotation = 0 | 90 | 180 | 270;
 
 export type ComponentCategory =
+  | 'annotation'
   | 'passive'
   | 'sources'
   | 'semiconductors'
   | 'analog_ic'
   | 'digital'
-  | 'control'
-  | 'annotation';
+  | 'control';
+
+export type ComponentSubcategory =
+  // Annotation
+  | 'terminals'
+  | 'arrows'
+  | 'notes'
+  // Passive
+  | 'resistors'
+  | 'capacitors'
+  | 'inductors'
+  | 'switches'
+  // Sources
+  | 'voltage_sources'
+  | 'current_sources'
+  | 'ground_rails'
+  // Semiconductors
+  | 'diodes'
+  | 'bjt'
+  | 'fet'
+  | 'thyristors'
+  // Analog IC & Meters
+  | 'amplifiers'
+  | 'meters'
+  // Digital
+  | 'basic_gates'
+  | 'compound_gates'
+  // Control
+  | 'blocks';
 
 export type ComponentType =
-  // Passive
+  // Wiring & Annotations
+  | 'PORT'
+  | 'NET_LABEL'
+  | 'TEST_POINT'
+  | 'VOLTAGE_ARROW'
+  | 'CURRENT_ARROW'
+  | 'TEXT_LABEL'
+  // Passive - Resistors
   | 'RESISTOR'
+  | 'VARIABLE_RESISTOR'
+  | 'TRIMMER_RESISTOR'
   | 'POTENTIOMETER'
+  | 'THERMISTOR'
+  | 'LDR'
+  // Passive - Capacitors
   | 'CAPACITOR'
   | 'CAPACITOR_POL'
+  | 'VARIABLE_CAPACITOR'
+  | 'TRIMMER_CAPACITOR'
+  // Passive - Inductors & Transformers
   | 'INDUCTOR'
+  | 'INDUCTOR_CORE'
+  | 'VARIABLE_INDUCTOR'
   | 'TRANSFORMER'
+  // Passive - Switches, Protection & Transducers
   | 'SWITCH_SPST'
+  | 'SWITCH_SPDT'
+  | 'PUSH_BUTTON'
   | 'FUSE'
+  | 'CRYSTAL'
+  | 'LAMP'
+  | 'SPEAKER'
   // Sources & Power
   | 'DC_VOLTAGE'
+  | 'BATTERY'
   | 'AC_VOLTAGE'
+  | 'PULSE_SOURCE'
   | 'CURRENT_SOURCE'
   | 'DEP_VOLTAGE'
   | 'DEP_CURRENT'
   | 'GND'
+  | 'GND_SIGNAL'
   | 'GND_CHASSIS'
   | 'VCC'
   // Semiconductors
@@ -40,14 +104,25 @@ export type ComponentType =
   | 'ZENER_DIODE'
   | 'LED'
   | 'SCHOTTKY_DIODE'
+  | 'PHOTODIODE'
+  | 'VARACTOR_DIODE'
+  | 'TUNNEL_DIODE'
   | 'BJT_NPN'
   | 'BJT_PNP'
   | 'MOSFET_N'
   | 'MOSFET_P'
+  | 'JFET_N'
+  | 'JFET_P'
+  | 'SCR'
   // Analog ICs & Meters
   | 'OPAMP'
+  | 'COMPARATOR'
+  | 'BUFFER_AMP'
   | 'VOLTMETER'
   | 'AMMETER'
+  | 'OHMMETER'
+  | 'WATTMETER'
+  | 'OSCILLOSCOPE'
   // Digital Logic Gates (Optional)
   | 'LOGIC_AND'
   | 'LOGIC_OR'
@@ -55,16 +130,15 @@ export type ComponentType =
   | 'LOGIC_NAND'
   | 'LOGIC_NOR'
   | 'LOGIC_XOR'
+  | 'LOGIC_XNOR'
   | 'LOGIC_BUF'
   // Control Theory Block Diagram (Optional)
   | 'CTRL_BLOCK'
   | 'CTRL_SUM'
   | 'CTRL_GAIN'
-  // Wiring & Annotations
-  | 'PORT'
-  | 'NET_LABEL'
-  | 'TEXT_LABEL'
-  | 'CURRENT_ARROW';
+  | 'CTRL_INTEGRATOR'
+  | 'CTRL_SATURATION'
+  | 'CTRL_BRANCH';
 
 export interface Point {
   x: number;
@@ -95,6 +169,10 @@ export interface PinRef {
   pinId: string;
 }
 
+export type SumPortSign = '+' | '-' | 'out' | 'none';
+export type ExportAspectRatio = 'auto' | '16:9' | '4:3' | '3:2' | '1:1' | '4:5' | '3:4' | 'custom';
+export type ExportAspectFitMode = 'contain' | 'crop';
+
 export interface ComponentProps {
   labelPosition?: LabelPosition;
   showRefDes?: boolean;
@@ -102,10 +180,24 @@ export interface ComponentProps {
   standardOverride?: SymbolStandard;
   opampSwapInputs?: boolean;
   opampPowerPins?: boolean;
+  opampShape?: 'triangle' | 'iec-rect';
+  comparatorHysteresis?: boolean;
   switchClosed?: boolean;
-  sumLeftSign?: '+' | '-';
-  sumTopSign?: '+' | '-' | 'none';
-  sumBottomSign?: '+' | '-' | 'none';
+  switchPosition?: 'up' | 'down';
+  pushButtonType?: 'no' | 'nc';
+  dcSourceStyle?: 'auto' | 'circle' | 'cell' | 'battery';
+  batteryStyle?: 'single' | 'multi';
+  currentSourceStyle?: 'auto' | 'iec-bar' | 'arrow' | 'double-circle';
+  sumStyle?: 'plain' | 'cross';
+  sumShowArrows?: boolean;
+  sumLeftSign?: SumPortSign;
+  sumRightSign?: SumPortSign;
+  sumTopSign?: SumPortSign;
+  sumBottomSign?: SumPortSign;
+  arrowStyle?: 'curved' | 'straight' | 'double';
+  arrowLength?: number;
+  voltageArrowPolarity?: boolean;
+  thermistorType?: 'ntc' | 'ptc';
   fontSize?: number;
   filledPort?: boolean;
   vccStyle?: 'bar' | 'arrow' | 'circle';
@@ -174,6 +266,13 @@ export interface SvgExportOptions {
   crossingStyle: CrossingStyle;
   fontFamily: 'serif' | 'sans';
   scale: number;
+  aspectRatio?: ExportAspectRatio;
+  customAspectWidth?: number;
+  customAspectHeight?: number;
+  aspectFitMode?: ExportAspectFitMode;
+  cropOffsetX?: number;
+  cropOffsetY?: number;
+  cropZoom?: number;
 }
 
 export interface CodeExportOptions {

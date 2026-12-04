@@ -1,6 +1,6 @@
 {
   "name": "logicflow-analog",
-  "version": "0.2.0-r1.0",
+  "version": "0.3.0-r0.0",
   "private": true,
   "type": "module",
   "scripts": {

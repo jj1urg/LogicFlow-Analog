@@ -401,7 +401,10 @@ function createFeedbackControlSheet(): SheetDocument {
         props: {
           showRefDes: false,
           showValue: false,
+          sumStyle: 'plain',
+          sumShowArrows: true,
           sumLeftSign: '+',
+          sumRightSign: 'out',
           sumBottomSign: '-',
           sumTopSign: 'none',
           labelPosition: 'hidden',

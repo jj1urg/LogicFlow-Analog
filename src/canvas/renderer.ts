@@ -2,7 +2,7 @@ import { getComponentBounds, getComponentPins, getPinWorldPos, GRID_SIZE } from 
 import { computeComponentLabels } from '../core/labelLayout';
 import { parseMathLabel } from '../core/mathLabel';
 import { findWireCrossings, findWireJunctions } from '../core/routing';
-import { buildSymbolPrimitives, SymbolPrimitive } from '../core/symbols';
+import { buildConnectedPinMap, buildSymbolPrimitives, SymbolPrimitive } from '../core/symbols';
 import {
   CanvasTheme,
   ComponentInstance,
@@ -261,6 +261,7 @@ export function drawComponent(
     showPinDots?: boolean;
     hoveredPinId?: string | null;
     baseStrokeWidth?: number;
+    connectedPinIds?: ReadonlySet<string>;
   } = {},
 ): void {
   const {
@@ -271,6 +272,7 @@ export function drawComponent(
     showPinDots = true,
     hoveredPinId = null,
     baseStrokeWidth = 1.75,
+    connectedPinIds,
   } = options;
 
   const strokeColor = replaceTarget
@@ -306,7 +308,7 @@ export function drawComponent(
   if (comp.flipX) ctx.scale(-1, 1);
   if (comp.flipY) ctx.scale(1, -1);
 
-  const prims = buildSymbolPrimitives(comp, standard);
+  const prims = buildSymbolPrimitives(comp, standard, connectedPinIds);
   for (const prim of prims) {
     drawPrimitive(ctx, prim, baseStrokeWidth, strokeColor, palette.bg, comp);
   }
@@ -597,6 +599,9 @@ export function renderSchematicCanvas(
     }
   }
 
+  // Compute connected pins per component (e.g. to hide unused CTRL_SUM leads)
+  const connectedPinsByComp = buildConnectedPinMap(sheet);
+
   // Draw components
   for (const comp of sheet.components) {
     const hoveredPinId =
@@ -609,6 +614,7 @@ export function renderSchematicCanvas(
       replaceTarget: state.replaceTargetId === comp.id,
       showPinDots: settings.showPinDots,
       hoveredPinId,
+      connectedPinIds: connectedPinsByComp.get(comp.id),
     });
   }
 

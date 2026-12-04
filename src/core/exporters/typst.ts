@@ -111,13 +111,26 @@ function emitComponentTypst(comp: ComponentInstance, pt: (p: Point) => string): 
 
   const bipoleMap: Partial<Record<ComponentInstance['type'], string>> = {
     RESISTOR: 'resistor',
+    VARIABLE_RESISTOR: 'rheostat',
+    TRIMMER_RESISTOR: 'potentiometer',
+    THERMISTOR: 'resistor',
+    LDR: 'resistor',
     CAPACITOR: 'capacitor',
     CAPACITOR_POL: 'capacitor',
+    VARIABLE_CAPACITOR: 'capacitor',
+    TRIMMER_CAPACITOR: 'capacitor',
     INDUCTOR: 'inductor',
+    INDUCTOR_CORE: 'inductor',
+    VARIABLE_INDUCTOR: 'inductor',
     SWITCH_SPST: 'switch',
+    PUSH_BUTTON: 'switch',
     FUSE: 'fuse',
+    CRYSTAL: 'resistor',
+    LAMP: 'lamp',
     DC_VOLTAGE: 'vsource',
+    BATTERY: 'vsource',
     AC_VOLTAGE: 'vsource',
+    PULSE_SOURCE: 'vsource',
     CURRENT_SOURCE: 'isource',
     DEP_VOLTAGE: 'vsource',
     DEP_CURRENT: 'isource',
@@ -125,8 +138,12 @@ function emitComponentTypst(comp: ComponentInstance, pt: (p: Point) => string): 
     ZENER_DIODE: 'zener',
     LED: 'led',
     SCHOTTKY_DIODE: 'schottky',
+    PHOTODIODE: 'diode',
+    VARACTOR_DIODE: 'diode',
+    TUNNEL_DIODE: 'diode',
     VOLTMETER: 'voltmeter',
     AMMETER: 'ammeter',
+    OHMMETER: 'voltmeter',
   };
 
   const fn = bipoleMap[comp.type];
@@ -147,26 +164,34 @@ function emitComponentTypst(comp: ComponentInstance, pt: (p: Point) => string): 
 
   switch (comp.type) {
     case 'GND':
+    case 'GND_SIGNAL':
     case 'GND_CHASSIS':
       return `  earth("${comp.id}", ${pt(pinPos('gnd'))})`;
     case 'VCC':
       return `  vcc("${comp.id}", ${pt(pinPos('vcc'))}, label: ${labelContent})`;
     case 'PORT':
+    case 'TEST_POINT':
+    case 'CTRL_BRANCH':
       return `  node("${comp.id}", ${pt({ x: comp.x, y: comp.y })}, label: ${labelContent})`;
     case 'NET_LABEL':
     case 'TEXT_LABEL':
       return `  content(${pt({ x: comp.x, y: comp.y })}, ${valContent})`;
     case 'CURRENT_ARROW':
       return `  content(${pt({ x: comp.x, y: comp.y })}, ${labelContent}) // current arrow`;
+    case 'VOLTAGE_ARROW':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, ${labelContent}) // voltage arrow`;
     case 'OPAMP':
+    case 'COMPARATOR':
       return `  opamp("${comp.id}", ${pt({ x: comp.x, y: comp.y })}${comp.props.opampSwapInputs ? ', invert: false' : ', invert: true'})`;
     case 'BJT_NPN':
       return `  bjt("${comp.id}", ${pt({ x: comp.x, y: comp.y })}, variant: "npn")`;
     case 'BJT_PNP':
       return `  bjt("${comp.id}", ${pt({ x: comp.x, y: comp.y })}, variant: "pnp")`;
     case 'MOSFET_N':
+    case 'JFET_N':
       return `  mosfet("${comp.id}", ${pt({ x: comp.x, y: comp.y })}, channel: "n")`;
     case 'MOSFET_P':
+    case 'JFET_P':
       return `  mosfet("${comp.id}", ${pt({ x: comp.x, y: comp.y })}, channel: "p")`;
     case 'POTENTIOMETER':
       return `  potentiometer("${comp.id}", ${pt(pinPos('1'))}, ${pt(pinPos('2'))}${buildTypstLabelArg(comp)})`;

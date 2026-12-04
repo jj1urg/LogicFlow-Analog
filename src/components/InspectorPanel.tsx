@@ -16,6 +16,7 @@ import {
   LabelPosition,
   ProjectDocument,
   SheetDocument,
+  SumPortSign,
   SymbolStandard,
   Wire,
 } from '../core/types';
@@ -49,6 +50,18 @@ const MATH_CHIPS = [
   { label: '~{}', insert: '~{}' },
 ];
 
+const LABEL_GRID_CELLS: Array<{ pos: LabelPosition; glyph: string; title: string }> = [
+  { pos: 'top-left', glyph: '↖', title: '左上' },
+  { pos: 'top', glyph: '↑', title: '上' },
+  { pos: 'top-right', glyph: '↗', title: '右上' },
+  { pos: 'left', glyph: '←', title: '左' },
+  { pos: 'auto', glyph: '自動', title: '自動 (向きに追従)' },
+  { pos: 'right', glyph: '→', title: '右' },
+  { pos: 'bottom-left', glyph: '↙', title: '左下' },
+  { pos: 'bottom', glyph: '↓', title: '下' },
+  { pos: 'bottom-right', glyph: '↘', title: '右下' },
+];
+
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   project,
   sheet,
@@ -76,6 +89,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       : null;
 
   const totalSelected = selectedComponentIds.size + selectedWireIds.size;
+
+  const hideLabelPos =
+    selectedComp &&
+    (selectedComp.type === 'TEXT_LABEL' ||
+      selectedComp.type === 'CTRL_BLOCK' ||
+      selectedComp.type === 'CTRL_INTEGRATOR' ||
+      selectedComp.type === 'CTRL_GAIN' ||
+      selectedComp.type === 'CTRL_SATURATION' ||
+      selectedComp.type === 'CTRL_BRANCH');
 
   return (
     <aside className="inspector-panel">
@@ -195,36 +217,65 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             </div>
 
-            {/* Label Position */}
-            {selectedComp.type !== 'TEXT_LABEL' &&
-              selectedComp.type !== 'CTRL_BLOCK' &&
-              selectedComp.type !== 'CTRL_GAIN' && (
-                <div className="field-stack">
-                  <label>ラベル配置</label>
-                  <select
-                    className="select-input"
-                    value={selectedComp.props.labelPosition ?? 'auto'}
-                    onChange={(e) =>
+            {/* 8-Neighbor Label Position Picker */}
+            {!hideLabelPos && (
+              <div className="field-stack">
+                <div className="field-label-row">
+                  <label>ラベル配置 (8近傍)</label>
+                  <button
+                    className={`chip-btn ${(selectedComp.props.labelPosition ?? 'auto') === 'hidden' ? 'active-chip' : ''}`}
+                    onClick={() =>
                       onUpdateComponent(
                         selectedComp.id,
                         {},
-                        { labelPosition: e.target.value as LabelPosition },
+                        {
+                          labelPosition:
+                            selectedComp.props.labelPosition === 'hidden' ? 'auto' : 'hidden',
+                        },
                       )
                     }
                   >
-                    <option value="auto">自動 (向きに追従)</option>
-                    <option value="top">上</option>
-                    <option value="bottom">下</option>
-                    <option value="left">左</option>
-                    <option value="right">右</option>
-                    <option value="hidden">非表示</option>
-                  </select>
+                    非表示
+                  </button>
                 </div>
-              )}
+                <div className="label-pos-grid" role="group" aria-label="ラベル配置8近傍">
+                  {LABEL_GRID_CELLS.map((cell) => {
+                    const active = (selectedComp.props.labelPosition ?? 'auto') === cell.pos;
+                    return (
+                      <button
+                        key={cell.pos}
+                        className={`label-pos-cell ${active ? 'active' : ''}`}
+                        title={cell.title}
+                        onClick={() =>
+                          onUpdateComponent(selectedComp.id, {}, { labelPosition: cell.pos })
+                        }
+                      >
+                        {cell.glyph}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Component-specific properties */}
-            {selectedComp.type === 'OPAMP' && (
+            {(selectedComp.type === 'OPAMP' || selectedComp.type === 'COMPARATOR') && (
               <div className="field-stack">
+                <label>記号形状</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.opampShape ?? 'triangle'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { opampShape: e.target.value as 'triangle' | 'iec-rect' },
+                    )
+                  }
+                >
+                  <option value="triangle">正三角形 (慣用 / IEEE)</option>
+                  <option value="iec-rect">長方形 (JIS C 0617 / IEC 60617)</option>
+                </select>
                 <label className="inline-check">
                   <input
                     type="checkbox"
@@ -245,6 +296,156 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                   電源端子 (V+ / V-) を表示
                 </label>
+                {selectedComp.type === 'COMPARATOR' && (
+                  <label className="inline-check">
+                    <input
+                      type="checkbox"
+                      checked={selectedComp.props.comparatorHysteresis !== false}
+                      onChange={(e) =>
+                        onUpdateComponent(
+                          selectedComp.id,
+                          {},
+                          { comparatorHysteresis: e.target.checked },
+                        )
+                      }
+                    />
+                    ヒステリシス記号を表示
+                  </label>
+                )}
+              </div>
+            )}
+
+            {selectedComp.type === 'DC_VOLTAGE' && (
+              <div className="field-stack">
+                <label>直流電圧源シンボル形状</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.dcSourceStyle ?? 'auto'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      {
+                        dcSourceStyle: e.target.value as 'auto' | 'circle' | 'cell' | 'battery',
+                      },
+                    )
+                  }
+                >
+                  <option value="auto">規格設定に自動追従</option>
+                  <option value="circle">円形 (±)</option>
+                  <option value="cell">平行線 (単セル電池)</option>
+                  <option value="battery">平行線 (組電池 2セル)</option>
+                </select>
+              </div>
+            )}
+
+            {selectedComp.type === 'BATTERY' && (
+              <div className="field-stack">
+                <label>電池セル構成</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.batteryStyle ?? 'single'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { batteryStyle: e.target.value as 'single' | 'multi' },
+                    )
+                  }
+                >
+                  <option value="single">単セル (長短 1対)</option>
+                  <option value="multi">組電池 (長短 2対)</option>
+                </select>
+              </div>
+            )}
+
+            {selectedComp.type === 'CURRENT_SOURCE' && (
+              <div className="field-stack">
+                <label>電流源シンボル形状</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.currentSourceStyle ?? 'auto'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      {
+                        currentSourceStyle: e.target.value as
+                          | 'auto'
+                          | 'iec-bar'
+                          | 'arrow'
+                          | 'double-circle',
+                      },
+                    )
+                  }
+                >
+                  <option value="auto">規格設定に自動追従</option>
+                  <option value="iec-bar">IEC 横棒 + 外側矢印</option>
+                  <option value="arrow">円内矢印 (IEEE / 慣用)</option>
+                  <option value="double-circle">二重丸 (教科書慣用)</option>
+                </select>
+              </div>
+            )}
+
+            {selectedComp.type === 'VOLTAGE_ARROW' && (
+              <div className="field-stack">
+                <label>電圧矢印スタイル</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.arrowStyle ?? 'curved'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { arrowStyle: e.target.value as 'curved' | 'straight' | 'double' },
+                    )
+                  }
+                >
+                  <option value="curved">弧状片矢印 (標準)</option>
+                  <option value="straight">直線片矢印</option>
+                  <option value="double">直線両矢印 (↕)</option>
+                </select>
+                <label>矢印の長さ ({selectedComp.props.arrowLength ?? 80}px)</label>
+                <input
+                  type="range"
+                  min={40}
+                  max={180}
+                  step={20}
+                  value={selectedComp.props.arrowLength ?? 80}
+                  onChange={(e) =>
+                    onUpdateComponent(selectedComp.id, {}, { arrowLength: Number(e.target.value) })
+                  }
+                />
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedComp.props.voltageArrowPolarity)}
+                    onChange={(e) =>
+                      onUpdateComponent(
+                        selectedComp.id,
+                        {},
+                        { voltageArrowPolarity: e.target.checked },
+                      )
+                    }
+                  />
+                  先端(+)/根元(−)の極性記号を表示
+                </label>
+              </div>
+            )}
+
+            {selectedComp.type === 'CURRENT_ARROW' && (
+              <div className="field-stack">
+                <label>矢印の長さ ({selectedComp.props.arrowLength ?? 60}px)</label>
+                <input
+                  type="range"
+                  min={40}
+                  max={120}
+                  step={20}
+                  value={selectedComp.props.arrowLength ?? 60}
+                  onChange={(e) =>
+                    onUpdateComponent(selectedComp.id, {}, { arrowLength: Number(e.target.value) })
+                  }
+                />
               </div>
             )}
 
@@ -260,6 +461,66 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                   閉状態 (Closed) で描画
                 </label>
+              </div>
+            )}
+
+            {selectedComp.type === 'SWITCH_SPDT' && (
+              <div className="field-stack">
+                <label>接点位置</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.switchPosition ?? 'up'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { switchPosition: e.target.value as 'up' | 'down' },
+                    )
+                  }
+                >
+                  <option value="up">上側接点 (1)</option>
+                  <option value="down">下側接点 (2)</option>
+                </select>
+              </div>
+            )}
+
+            {selectedComp.type === 'PUSH_BUTTON' && (
+              <div className="field-stack">
+                <label>接点タイプ</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.pushButtonType ?? 'no'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { pushButtonType: e.target.value as 'no' | 'nc' },
+                    )
+                  }
+                >
+                  <option value="no">常開 (NO / Normally Open)</option>
+                  <option value="nc">常閉 (NC / Normally Closed)</option>
+                </select>
+              </div>
+            )}
+
+            {selectedComp.type === 'THERMISTOR' && (
+              <div className="field-stack">
+                <label>温度係数</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.thermistorType ?? 'ntc'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { thermistorType: e.target.value as 'ntc' | 'ptc' },
+                    )
+                  }
+                >
+                  <option value="ntc">NTC (−t°)</option>
+                  <option value="ptc">PTC (+t°)</option>
+                </select>
               </div>
             )}
 
@@ -301,8 +562,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             {selectedComp.type === 'CTRL_SUM' && (
               <div className="field-stack">
-                <label>加え合わせ点の極性</label>
-                <div className="btn-row-3">
+                <label>加え合わせ点の見た目</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.sumStyle ?? 'plain'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { sumStyle: e.target.value as 'plain' | 'cross' },
+                    )
+                  }
+                >
+                  <option value="plain">白丸 + 矢印脇に +/− (JIS/標準)</option>
+                  <option value="cross">円内 × + 内側に +/− (Simulink風)</option>
+                </select>
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={selectedComp.props.sumShowArrows !== false}
+                    onChange={(e) =>
+                      onUpdateComponent(selectedComp.id, {}, { sumShowArrows: e.target.checked })
+                    }
+                  />
+                  入力辺に矢印を表示
+                </label>
+                <label>各辺の役割・極性 (未接続辺は自動非表示)</label>
+                <div className="btn-row-2">
                   <select
                     className="select-input"
                     value={selectedComp.props.sumLeftSign ?? '+'}
@@ -310,13 +596,32 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       onUpdateComponent(
                         selectedComp.id,
                         {},
-                        { sumLeftSign: e.target.value as '+' | '-' },
+                        { sumLeftSign: e.target.value as SumPortSign },
                       )
                     }
-                    title="左入力極性"
+                    title="左端子の極性"
                   >
-                    <option value="+">左: +</option>
-                    <option value="-">左: -</option>
+                    <option value="+">左: 入力 +</option>
+                    <option value="-">左: 入力 −</option>
+                    <option value="out">左: 出力</option>
+                    <option value="none">左: なし</option>
+                  </select>
+                  <select
+                    className="select-input"
+                    value={selectedComp.props.sumRightSign ?? 'out'}
+                    onChange={(e) =>
+                      onUpdateComponent(
+                        selectedComp.id,
+                        {},
+                        { sumRightSign: e.target.value as SumPortSign },
+                      )
+                    }
+                    title="右端子の極性"
+                  >
+                    <option value="out">右: 出力</option>
+                    <option value="+">右: 入力 +</option>
+                    <option value="-">右: 入力 −</option>
+                    <option value="none">右: なし</option>
                   </select>
                   <select
                     className="select-input"
@@ -325,14 +630,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       onUpdateComponent(
                         selectedComp.id,
                         {},
-                        { sumTopSign: e.target.value as '+' | '-' | 'none' },
+                        { sumTopSign: e.target.value as SumPortSign },
                       )
                     }
-                    title="上入力極性"
+                    title="上端子の極性"
                   >
                     <option value="none">上: なし</option>
-                    <option value="+">上: +</option>
-                    <option value="-">上: -</option>
+                    <option value="+">上: 入力 +</option>
+                    <option value="-">上: 入力 −</option>
+                    <option value="out">上: 出力</option>
                   </select>
                   <select
                     className="select-input"
@@ -341,14 +647,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       onUpdateComponent(
                         selectedComp.id,
                         {},
-                        { sumBottomSign: e.target.value as '+' | '-' | 'none' },
+                        { sumBottomSign: e.target.value as SumPortSign },
                       )
                     }
-                    title="下入力極性"
+                    title="下端子の極性"
                   >
                     <option value="none">下: なし</option>
-                    <option value="+">下: +</option>
-                    <option value="-">下: -</option>
+                    <option value="+">下: 入力 +</option>
+                    <option value="-">下: 入力 −</option>
+                    <option value="out">下: 出力</option>
                   </select>
                 </div>
               </div>

@@ -1,10 +1,27 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCode2, Image as ImageIcon, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Crop,
+  Download,
+  FileCode2,
+  Image as ImageIcon,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import { STANDARD_LABELS } from '../core/catalog';
 import { exportSheetToCircuiTikz } from '../core/exporters/circuitikz';
-import { exportSheetToSvg } from '../core/exporters/svg';
+import { exportSheetToCropPreviewSvg, exportSheetToSvg } from '../core/exporters/svg';
 import { exportSheetToTypst } from '../core/exporters/typst';
-import { CrossingStyle, ProjectSettings, SheetDocument, SymbolStandard } from '../core/types';
+import {
+  CrossingStyle,
+  ExportAspectFitMode,
+  ExportAspectRatio,
+  ProjectSettings,
+  SheetDocument,
+  SvgExportOptions,
+  SymbolStandard,
+} from '../core/types';
 
 type ExportTab = 'svg' | 'circuitikz' | 'typst';
 
@@ -15,6 +32,17 @@ interface ExportModalProps {
   onNotify: (msg: string) => void;
 }
 
+const ASPECT_RATIO_OPTIONS: Array<{ value: ExportAspectRatio; label: string }> = [
+  { value: 'auto', label: '自動 (回路にフィット)' },
+  { value: '16:9', label: '16:9 (ワイドスライド)' },
+  { value: '4:3', label: '4:3 (標準スライド / 図版)' },
+  { value: '3:2', label: '3:2 (横長図版)' },
+  { value: '1:1', label: '1:1 (正方形)' },
+  { value: '4:5', label: '4:5 (縦長)' },
+  { value: '3:4', label: '3:4 (縦長レポート)' },
+  { value: 'custom', label: 'カスタム比率...' },
+];
+
 export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClose, onNotify }) => {
   const [tab, setTab] = useState<ExportTab>('svg');
   const [standard, setStandard] = useState<SymbolStandard>(settings.standard);
@@ -24,24 +52,66 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
   const [strokeWidth, setStrokeWidth] = useState(1.75);
   const [padding, setPadding] = useState(24);
   const [pngScale, setPngScale] = useState(3);
+  const [aspectRatio, setAspectRatio] = useState<ExportAspectRatio>('auto');
+  const [customAspectW, setCustomAspectW] = useState(16);
+  const [customAspectH, setCustomAspectH] = useState(9);
+  const [aspectFitMode, setAspectFitMode] = useState<ExportAspectFitMode>('crop');
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
   const [standaloneCode, setStandaloneCode] = useState(true);
   const [unitScaleCm, setUnitScaleCm] = useState(1);
   const [copied, setCopied] = useState(false);
 
-  const svgOutput = useMemo(
-    () =>
-      exportSheetToSvg(sheet, {
-        standard,
-        transparentBackground: transparentBg,
-        backgroundColor: '#ffffff',
-        strokeColor: '#000000',
-        strokeWidth,
-        padding,
-        crossingStyle,
-        fontFamily,
-        scale: 1,
-      }),
-    [sheet, standard, transparentBg, strokeWidth, padding, crossingStyle, fontFamily],
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    startOffX: number;
+    startOffY: number;
+    scalePerPx: number;
+  } | null>(null);
+
+  const svgExportOpts = useMemo<Partial<SvgExportOptions>>(
+    () => ({
+      standard,
+      transparentBackground: transparentBg,
+      backgroundColor: '#ffffff',
+      strokeColor: '#000000',
+      strokeWidth,
+      padding,
+      crossingStyle,
+      fontFamily,
+      scale: 1,
+      aspectRatio,
+      customAspectWidth: customAspectW,
+      customAspectHeight: customAspectH,
+      aspectFitMode,
+      cropOffsetX: cropOffset.x,
+      cropOffsetY: cropOffset.y,
+      cropZoom,
+    }),
+    [
+      standard,
+      transparentBg,
+      strokeWidth,
+      padding,
+      crossingStyle,
+      fontFamily,
+      aspectRatio,
+      customAspectW,
+      customAspectH,
+      aspectFitMode,
+      cropOffset.x,
+      cropOffset.y,
+      cropZoom,
+    ],
+  );
+
+  const svgOutput = useMemo(() => exportSheetToSvg(sheet, svgExportOpts), [sheet, svgExportOpts]);
+
+  const previewBundle = useMemo(
+    () => exportSheetToCropPreviewSvg(sheet, svgExportOpts),
+    [sheet, svgExportOpts],
   );
 
   const tikzOutput = useMemo(
@@ -72,6 +142,44 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
   );
 
   const activeText = tab === 'svg' ? svgOutput : tab === 'circuitikz' ? tikzOutput : typstOutput;
+  const isCropDraggable = aspectRatio !== 'auto' && aspectFitMode === 'crop';
+
+  const handlePreviewPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isCropDraggable) return;
+    const svgEl = previewRef.current?.querySelector('svg');
+    if (!svgEl) return;
+    const rect = svgEl.getBoundingClientRect();
+    const vbW = previewBundle.framing.previewBox.width + 24;
+    const scalePerPx = rect.width > 0 ? vbW / rect.width : 1;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startOffX: cropOffset.x,
+      startOffY: cropOffset.y,
+      scalePerPx,
+    };
+  };
+
+  const handlePreviewPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = (e.clientX - drag.startClientX) * drag.scalePerPx;
+    const dy = (e.clientY - drag.startClientY) * drag.scalePerPx;
+    setCropOffset({
+      x: Math.round(drag.startOffX + dx),
+      y: Math.round(drag.startOffY + dy),
+    });
+  };
+
+  const handlePreviewPointerUp = () => {
+    dragRef.current = null;
+  };
+
+  const resetCropFrame = () => {
+    setCropOffset({ x: 0, y: 0 });
+    setCropZoom(1);
+  };
 
   const handleCopy = async () => {
     try {
@@ -127,6 +235,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
     img.src = url;
   };
 
+  const exportW = Math.round(previewBundle.framing.exportBox.width);
+  const exportH = Math.round(previewBundle.framing.exportBox.height);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card export-modal" onClick={(e) => e.stopPropagation()}>
@@ -178,13 +289,95 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
 
           {tab === 'svg' && (
             <>
+              <label className="export-ctrl">
+                <span>アスペクト比</span>
+                <select
+                  value={aspectRatio}
+                  onChange={(e) => {
+                    setAspectRatio(e.target.value as ExportAspectRatio);
+                    resetCropFrame();
+                  }}
+                >
+                  {ASPECT_RATIO_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {aspectRatio === 'custom' && (
+                <div className="export-ctrl custom-aspect-inputs">
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    step={0.5}
+                    value={customAspectW}
+                    onChange={(e) => setCustomAspectW(Math.max(0.5, Number(e.target.value) || 1))}
+                    aria-label="カスタム幅比"
+                  />
+                  <span>:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    step={0.5}
+                    value={customAspectH}
+                    onChange={(e) => setCustomAspectH(Math.max(0.5, Number(e.target.value) || 1))}
+                    aria-label="カスタム高さ比"
+                  />
+                </div>
+              )}
+
+              {aspectRatio !== 'auto' && (
+                <label className="export-ctrl">
+                  <span>収め方</span>
+                  <select
+                    value={aspectFitMode}
+                    onChange={(e) => {
+                      setAspectFitMode(e.target.value as ExportAspectFitMode);
+                      resetCropFrame();
+                    }}
+                  >
+                    <option value="crop">切り抜き (Crop)</option>
+                    <option value="contain">余白を追加 (全体収容)</option>
+                  </select>
+                </label>
+              )}
+
+              {isCropDraggable && (
+                <>
+                  <label className="export-ctrl">
+                    <span>拡大 {cropZoom.toFixed(2)}x</span>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={2.4}
+                      step={0.05}
+                      value={cropZoom}
+                      onChange={(e) => setCropZoom(Number(e.target.value))}
+                    />
+                  </label>
+                  {(cropOffset.x !== 0 || cropOffset.y !== 0 || cropZoom !== 1) && (
+                    <button
+                      className="mini-btn"
+                      onClick={resetCropFrame}
+                      title="切り抜き位置と倍率をリセット"
+                    >
+                      <RotateCcw size={12} /> 中央に戻す
+                    </button>
+                  )}
+                </>
+              )}
+
               <label className="export-ctrl check">
                 <input
                   type="checkbox"
                   checked={transparentBg}
                   onChange={(e) => setTransparentBg(e.target.checked)}
                 />
-                <span>背景を透過する</span>
+                <span>背景透過</span>
               </label>
 
               <label className="export-ctrl">
@@ -263,8 +456,39 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
 
         <div className="export-body">
           {tab === 'svg' ? (
-            <div className={`svg-preview-stage ${transparentBg ? 'checkerboard' : 'solid-white'}`}>
-              <div className="svg-preview-inner" dangerouslySetInnerHTML={{ __html: svgOutput }} />
+            <div className="export-preview-wrapper">
+              <div className="export-frame-meta">
+                <span className="frame-dim-badge">
+                  SVG: {exportW} × {exportH} / PNG ({pngScale}x): {exportW * pngScale} ×{' '}
+                  {exportH * pngScale}px
+                </span>
+                {aspectRatio !== 'auto' && previewBundle.framing.clipped && (
+                  <span className="frame-warn-badge">
+                    <Crop size={12} /> 破線の外側（暗い領域）が切り取られます —
+                    ドラッグで切り抜き枠を移動可能
+                  </span>
+                )}
+                {aspectRatio !== 'auto' && !previewBundle.framing.clipped && (
+                  <span className="frame-ok-badge">
+                    回路全体が出力枠内に収まっています（破線が出力境界）
+                  </span>
+                )}
+              </div>
+              <div
+                className={`svg-preview-stage ${transparentBg ? 'checkerboard' : 'solid-white'} ${isCropDraggable ? 'is-crop-draggable' : ''}`}
+                onPointerDown={handlePreviewPointerDown}
+                onPointerMove={handlePreviewPointerMove}
+                onPointerUp={handlePreviewPointerUp}
+                onPointerCancel={handlePreviewPointerUp}
+              >
+                <div
+                  ref={previewRef}
+                  className="svg-preview-inner"
+                  dangerouslySetInnerHTML={{
+                    __html: aspectRatio === 'auto' ? svgOutput : previewBundle.svg,
+                  }}
+                />
+              </div>
             </div>
           ) : (
             <pre className="code-export-pre">{activeText}</pre>

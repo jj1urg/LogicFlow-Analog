@@ -124,15 +124,36 @@ function emitComponentTikz(
     return found ? getPinWorldPos(comp, found) : { x: comp.x, y: comp.y };
   };
 
+  const dcStyle =
+    comp.props.dcSourceStyle === 'auto' || !comp.props.dcSourceStyle
+      ? standard === 'jis-legacy'
+        ? 'cell'
+        : 'circle'
+      : comp.props.dcSourceStyle;
+
   const bipoleMap: Partial<Record<ComponentInstance['type'], string>> = {
     RESISTOR: 'R',
+    VARIABLE_RESISTOR: 'vR',
+    TRIMMER_RESISTOR: 'pR',
+    THERMISTOR: 'thR',
+    LDR: 'phR',
     CAPACITOR: 'C',
     CAPACITOR_POL: 'eC',
+    VARIABLE_CAPACITOR: 'vC',
+    TRIMMER_CAPACITOR: 'vC',
     INDUCTOR: 'L',
+    INDUCTOR_CORE: 'L',
+    VARIABLE_INDUCTOR: 'vL',
     SWITCH_SPST: comp.props.switchClosed ? 'cs' : 'nos',
+    PUSH_BUTTON: comp.props.pushButtonType === 'nc' ? 'ncpb' : 'nopb',
     FUSE: 'fuse',
-    DC_VOLTAGE: standard === 'jis-legacy' ? 'battery1' : 'V',
+    CRYSTAL: 'PZ',
+    LAMP: 'lamp',
+    BUFFER_AMP: 'amp',
+    DC_VOLTAGE: dcStyle === 'battery' ? 'battery' : dcStyle === 'cell' ? 'battery1' : 'V',
+    BATTERY: comp.props.batteryStyle === 'multi' ? 'battery' : 'battery1',
     AC_VOLTAGE: 'sV',
+    PULSE_SOURCE: 'sqV',
     CURRENT_SOURCE: 'I',
     DEP_VOLTAGE: 'cV',
     DEP_CURRENT: 'cI',
@@ -140,8 +161,12 @@ function emitComponentTikz(
     ZENER_DIODE: 'zD',
     LED: 'leD',
     SCHOTTKY_DIODE: 'sD',
+    PHOTODIODE: 'pD',
+    VARACTOR_DIODE: 'VCo',
+    TUNNEL_DIODE: 'tD',
     VOLTMETER: 'voltmeter',
     AMMETER: 'ammeter',
+    OHMMETER: 'ohmmeter',
   };
 
   const bipole = bipoleMap[comp.type];
@@ -150,7 +175,9 @@ function emitComponentTikz(
     // so for vertical sources with pos=top, draw neg -> pos so + is on top!
     const isSource =
       comp.type === 'DC_VOLTAGE' ||
+      comp.type === 'BATTERY' ||
       comp.type === 'AC_VOLTAGE' ||
+      comp.type === 'PULSE_SOURCE' ||
       comp.type === 'CURRENT_SOURCE' ||
       comp.type === 'DEP_VOLTAGE' ||
       comp.type === 'DEP_CURRENT';
@@ -164,16 +191,40 @@ function emitComponentTikz(
   const val =
     (comp.props.showValue ?? true) && comp.value.trim() ? formatLabelForLatex(comp.value) : '';
 
+  const tikzAnchor = (pos: ComponentInstance['props']['labelPosition']): string => {
+    switch (pos) {
+      case 'top':
+        return 'above';
+      case 'bottom':
+        return 'below';
+      case 'right':
+        return 'right';
+      case 'top-left':
+        return 'above left';
+      case 'top-right':
+        return 'above right';
+      case 'bottom-left':
+        return 'below left';
+      case 'bottom-right':
+        return 'below right';
+      default:
+        return 'left';
+    }
+  };
+
   switch (comp.type) {
     case 'GND':
       return `  \\draw ${pt(pinPos('gnd'))} node[ground] {};`;
+    case 'GND_SIGNAL':
+      return `  \\draw ${pt(pinPos('gnd'))} node[sground] {};`;
     case 'GND_CHASSIS':
       return `  \\draw ${pt(pinPos('gnd'))} node[rground] {};`;
     case 'VCC':
       return `  \\draw ${pt(pinPos('vcc'))} node[vcc] {${label}};`;
-    case 'PORT': {
-      const style = comp.props.filledPort ? 'circ' : 'ocirc';
-      const anchor = comp.props.labelPosition === 'right' ? 'right' : 'left';
+    case 'PORT':
+    case 'TEST_POINT': {
+      const style = comp.type === 'PORT' && comp.props.filledPort ? 'circ' : 'ocirc';
+      const anchor = tikzAnchor(comp.props.labelPosition);
       return `  \\draw ${pt({ x: comp.x, y: comp.y })} node[${style}] {} node[${anchor}] {${label}};`;
     }
     case 'NET_LABEL':
@@ -181,11 +232,22 @@ function emitComponentTikz(
     case 'TEXT_LABEL':
       return `  \\node at ${pt({ x: comp.x, y: comp.y })} {${formatLabelForLatex(comp.value || comp.refDes)}};`;
     case 'CURRENT_ARROW': {
-      const a = { x: comp.x - 20, y: comp.y };
-      const b = { x: comp.x + 20, y: comp.y };
+      const half = Math.max(12, (comp.props.arrowLength ?? 60) / 2 - 8);
+      const a = { x: comp.x - half, y: comp.y };
+      const b = { x: comp.x + half, y: comp.y };
       return `  \\draw[->] ${pt(a)} -- node[above] {${label}} ${pt(b)};`;
     }
-    case 'OPAMP': {
+    case 'VOLTAGE_ARROW': {
+      const half = Math.max(16, (comp.props.arrowLength ?? 80) / 2 - 4);
+      const a = { x: comp.x, y: comp.y + half };
+      const b = { x: comp.x, y: comp.y - half };
+      const style = comp.props.arrowStyle ?? 'curved';
+      const arrowOpt = style === 'double' ? '<->' : '->';
+      const edge = style === 'curved' ? 'to[bend left=22]' : '--';
+      return `  \\draw[${arrowOpt}] ${pt(a)} ${edge} node[right] {${label}} ${pt(b)};`;
+    }
+    case 'OPAMP':
+    case 'COMPARATOR': {
       const opts = [comp.props.opampSwapInputs ? 'noinv input up' : ''];
       if (comp.flipX) opts.push('xscale=-1');
       if (comp.flipY) opts.push('yscale=-1');
@@ -196,7 +258,9 @@ function emitComponentTikz(
     case 'BJT_NPN':
     case 'BJT_PNP':
     case 'MOSFET_N':
-    case 'MOSFET_P': {
+    case 'MOSFET_P':
+    case 'JFET_N':
+    case 'JFET_P': {
       const shape =
         comp.type === 'BJT_NPN'
           ? 'npn'
@@ -204,29 +268,48 @@ function emitComponentTikz(
             ? 'pnp'
             : comp.type === 'MOSFET_N'
               ? 'nmos'
-              : 'pmos';
+              : comp.type === 'MOSFET_P'
+                ? 'pmos'
+                : comp.type === 'JFET_N'
+                  ? 'njfet'
+                  : 'pjfet';
       const opts: string[] = [];
       if (comp.flipX) opts.push('xscale=-1');
       if (comp.flipY) opts.push('yscale=-1');
       if (comp.rotation !== 0) opts.push(`rotate=${-comp.rotation}`);
       return `  \\node[${shape}${opts.length ? `, ${opts.join(', ')}` : ''}] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
     }
+    case 'SCR':
+      return `  \\draw ${pt(pinPos('a'))} to[Ty${buildBipoleLabelOpts(comp)}] ${pt(pinPos('k'))};`;
     case 'POTENTIOMETER':
       return `  \\draw ${pt(pinPos('1'))} to[pR${buildBipoleLabelOpts(comp)}] ${pt(pinPos('2'))};`;
+    case 'SWITCH_SPDT':
+      return `  \\node[spdt] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
+    case 'SPEAKER':
+      return `  \\node[loudspeaker] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
     case 'TRANSFORMER':
       return `  \\node[transformer core] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label || val}};`;
+    case 'WATTMETER':
+      return `  \\node[draw, circle, minimum size=0.9cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {W};`;
+    case 'OSCILLOSCOPE':
+      return `  \\node[oscope] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
     case 'CTRL_BLOCK':
-      return `  \\node[draw, rectangle, minimum width=2.2cm, minimum height=1.1cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${val || label}};`;
+    case 'CTRL_INTEGRATOR':
+    case 'CTRL_SATURATION':
+      return `  \\node[draw, rectangle, minimum width=2.2cm, minimum height=1.1cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${val || label || (comp.type === 'CTRL_SATURATION' ? 'SAT' : '')}};`;
     case 'CTRL_SUM':
-      return `  \\node[draw, circle, minimum size=0.8cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {$\\Sigma$};`;
+      return `  \\node[draw, circle, minimum size=0.65cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {};`;
     case 'CTRL_GAIN':
       return `  \\node[draw, isosceles triangle, minimum size=1.1cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${val || label}};`;
+    case 'CTRL_BRANCH':
+      return `  \\node[circ] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {};`;
     case 'LOGIC_AND':
     case 'LOGIC_OR':
     case 'LOGIC_NOT':
     case 'LOGIC_NAND':
     case 'LOGIC_NOR':
     case 'LOGIC_XOR':
+    case 'LOGIC_XNOR':
     case 'LOGIC_BUF': {
       const gateMap: Record<string, string> = {
         LOGIC_AND: 'and port',
@@ -235,6 +318,7 @@ function emitComponentTikz(
         LOGIC_NAND: 'nand port',
         LOGIC_NOR: 'nor port',
         LOGIC_XOR: 'xor port',
+        LOGIC_XNOR: 'xnor port',
         LOGIC_BUF: 'buffer port',
       };
       return `  \\node[${gateMap[comp.type]}] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;

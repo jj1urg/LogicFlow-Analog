@@ -1,4 +1,5 @@
-import { ComponentInstance, Point, SymbolStandard } from './types';
+import { getComponentPins, getPinWorldPos } from './catalog';
+import { ComponentInstance, Point, SheetDocument, SumPortSign, SymbolStandard } from './types';
 
 /**
  * Unified DOM-independent vector primitives used by BOTH Canvas 2D renderer
@@ -71,6 +72,47 @@ export function resolveComponentStandard(
   return comp.props.standardOverride ?? globalStandard;
 }
 
+/**
+ * Compute a map of `componentId -> Set<pinId>` for all pins currently connected to a wire
+ * (either via explicit `from`/`to` PinRef or endpoint coordinate coincidence).
+ */
+export function buildConnectedPinMap(sheet: SheetDocument): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  const mark = (compId: string, pinId: string) => {
+    let set = map.get(compId);
+    if (!set) {
+      set = new Set<string>();
+      map.set(compId, set);
+    }
+    set.add(pinId);
+  };
+
+  // Collect all wire endpoint coordinates for fallback geometric matching
+  const endpointCoords = new Set<string>();
+  for (const w of sheet.wires) {
+    if (w.from) mark(w.from.componentId, w.from.pinId);
+    if (w.to) mark(w.to.componentId, w.to.pinId);
+    if (w.points.length >= 2) {
+      const a = w.points[0];
+      const b = w.points[w.points.length - 1];
+      endpointCoords.add(`${Math.round(a.x)},${Math.round(a.y)}`);
+      endpointCoords.add(`${Math.round(b.x)},${Math.round(b.y)}`);
+    }
+  }
+
+  for (const comp of sheet.components) {
+    const pins = getComponentPins(comp);
+    for (const pin of pins) {
+      const pos = getPinWorldPos(comp, pin);
+      if (endpointCoords.has(`${Math.round(pos.x)},${Math.round(pos.y)}`)) {
+        mark(comp.id, pin.id);
+      }
+    }
+  }
+
+  return map;
+}
+
 function arrowHead(
   tipX: number,
   tipY: number,
@@ -94,71 +136,284 @@ function arrowHead(
   };
 }
 
+function pushResistorBody(prims: SymbolPrimitive[], isZigzag: boolean): void {
+  if (isZigzag) {
+    prims.push({ kind: 'line', x1: -40, y1: 0, x2: -24, y2: 0 });
+    prims.push({
+      kind: 'polyline',
+      points: [
+        { x: -24, y: 0 },
+        { x: -20, y: -8 },
+        { x: -12, y: 8 },
+        { x: -4, y: -8 },
+        { x: 4, y: 8 },
+        { x: 12, y: -8 },
+        { x: 20, y: 8 },
+        { x: 24, y: 0 },
+      ],
+    });
+    prims.push({ kind: 'line', x1: 24, y1: 0, x2: 40, y2: 0 });
+  } else {
+    prims.push({ kind: 'line', x1: -40, y1: 0, x2: -22, y2: 0 });
+    prims.push({ kind: 'rect', x: -22, y: -8, w: 44, h: 16, fill: 'bg' });
+    prims.push({ kind: 'line', x1: 22, y1: 0, x2: 40, y2: 0 });
+  }
+}
+
+function pushInductorBody(prims: SymbolPrimitive[], std: SymbolStandard): void {
+  prims.push({ kind: 'line', x1: -40, y1: 0, x2: -24, y2: 0 });
+  prims.push({ kind: 'line', x1: 24, y1: 0, x2: 40, y2: 0 });
+  if (std === 'jis-legacy') {
+    prims.push({
+      kind: 'path',
+      d:
+        'M -24 0 C -24 -13, -10 -13, -10 0 C -10 5, -14 5, -14 0 ' +
+        'C -14 -13, 0 -13, 0 0 C 0 5, -4 5, -4 0 ' +
+        'C -4 -13, 10 -13, 10 0 C 10 5, 6 5, 6 0 ' +
+        'C 6 -13, 24 -13, 24 0',
+    });
+  } else {
+    const r = 6;
+    for (let i = 0; i < 4; i++) {
+      const cx = -18 + i * 12;
+      prims.push({ kind: 'arc', cx, cy: 0, r, startAngle: Math.PI, endAngle: 0, ccw: false });
+    }
+  }
+}
+
+function pushDiagonalArrow(prims: SymbolPrimitive[]): void {
+  prims.push({ kind: 'line', x1: -16, y1: 16, x2: 14, y2: -14, widthScale: 0.95 });
+  prims.push(arrowHead(17, -17, -16, 16, 6.5));
+}
+
+function pushTrimmerBar(prims: SymbolPrimitive[]): void {
+  prims.push({ kind: 'line', x1: -16, y1: 16, x2: 15, y2: -15, widthScale: 0.95 });
+  // Perpendicular preset T-bar at top-right end
+  prims.push({ kind: 'line', x1: 10.5, y1: -19.5, x2: 19.5, y2: -10.5, widthScale: 1.1 });
+}
+
+function pushBatteryCell(prims: SymbolPrimitive[], multi: boolean): void {
+  if (multi) {
+    // 2-cell battery stack (long thin +, short thick - x 2)
+    prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -12 });
+    prims.push({ kind: 'line', x1: -18, y1: -12, x2: 18, y2: -12, widthScale: 1.05 });
+    prims.push({ kind: 'line', x1: -9, y1: -4, x2: 9, y2: -4, widthScale: 2.2 });
+    prims.push({ kind: 'line', x1: 0, y1: -4, x2: 0, y2: 4 });
+    prims.push({ kind: 'line', x1: -18, y1: 4, x2: 18, y2: 4, widthScale: 1.05 });
+    prims.push({ kind: 'line', x1: -9, y1: 12, x2: 9, y2: 12, widthScale: 2.2 });
+    prims.push({ kind: 'line', x1: 0, y1: 12, x2: 0, y2: 40 });
+    // small + mark
+    prims.push({ kind: 'line', x1: 11, y1: -20, x2: 17, y2: -20, widthScale: 0.85 });
+    prims.push({ kind: 'line', x1: 14, y1: -23, x2: 14, y2: -17, widthScale: 0.85 });
+  } else {
+    // Single battery cell (long thin +, short thick -)
+    prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -5 });
+    prims.push({ kind: 'line', x1: -18, y1: -5, x2: 18, y2: -5, widthScale: 1.1 });
+    prims.push({ kind: 'line', x1: -10, y1: 5, x2: 10, y2: 5, widthScale: 2.2 });
+    prims.push({ kind: 'line', x1: 0, y1: 5, x2: 0, y2: 40 });
+    // small + mark
+    prims.push({ kind: 'line', x1: 11, y1: -14, x2: 17, y2: -14, widthScale: 0.85 });
+    prims.push({ kind: 'line', x1: 14, y1: -17, x2: 14, y2: -11, widthScale: 0.85 });
+  }
+}
+
+function pushOpampSymbol(
+  prims: SymbolPrimitive[],
+  comp: ComponentInstance,
+  isComparator: boolean,
+): void {
+  const swap = Boolean(comp.props.opampSwapInputs);
+  const shape = comp.props.opampShape ?? 'triangle';
+  const topY = -20;
+  const botY = 20;
+  const plusY = swap ? topY : botY;
+  const minusY = swap ? botY : topY;
+
+  if (shape === 'iec-rect') {
+    // IEC 60617 / JIS C 0617 rectangular operational amplifier
+    prims.push({ kind: 'line', x1: -60, y1: -20, x2: -36, y2: -20 });
+    prims.push({ kind: 'line', x1: -60, y1: 20, x2: -36, y2: 20 });
+    prims.push({ kind: 'line', x1: 36, y1: 0, x2: 60, y2: 0 });
+    if (comp.props.opampPowerPins) {
+      prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -34 });
+      prims.push({ kind: 'line', x1: 0, y1: 34, x2: 0, y2: 40 });
+    }
+    prims.push({ kind: 'rect', x: -36, y: -34, w: 72, h: 68, fill: 'bg' });
+    // Standard JIS/IEC qualifying symbol (∞ for op-amp, hysteresis or > for comparator)
+    if (isComparator && comp.props.comparatorHysteresis !== false) {
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -4, y: 8 },
+          { x: 10, y: 8 },
+          { x: 14, y: -8 },
+          { x: 22, y: -8 },
+        ],
+        widthScale: 0.9,
+      });
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: 2, y: 8 },
+          { x: 6, y: -8 },
+          { x: 16, y: -8 },
+        ],
+        widthScale: 0.9,
+      });
+    } else {
+      prims.push({
+        kind: 'text',
+        x: 4,
+        y: -14,
+        text: isComparator ? '≷' : '∞',
+        fontSize: 18,
+        bold: false,
+        keepUpright: true,
+      });
+    }
+    // Input signs inside left edge
+    prims.push({ kind: 'line', x1: -30, y1: minusY, x2: -20, y2: minusY, widthScale: 1.0 });
+    prims.push({ kind: 'line', x1: -30, y1: plusY, x2: -20, y2: plusY, widthScale: 1.0 });
+    prims.push({ kind: 'line', x1: -25, y1: plusY - 5, x2: -25, y2: plusY + 5, widthScale: 1.0 });
+  } else {
+    // True equilateral triangle: side L = 76 (-38..+38), height H = 76 * sqrt(3)/2 = 65.82 (-34..+31.82)
+    const leftX = -34;
+    const tipX = 31.82;
+    const halfH = 38;
+    prims.push({ kind: 'line', x1: -60, y1: -20, x2: leftX, y2: -20 });
+    prims.push({ kind: 'line', x1: -60, y1: 20, x2: leftX, y2: 20 });
+    prims.push({ kind: 'line', x1: tipX, y1: 0, x2: 60, y2: 0 });
+    if (comp.props.opampPowerPins) {
+      // Intersection of x = 0 with triangle edges: y = ±halfH * (tipX / (tipX - leftX)) ≈ ±18.37
+      const edgeY = (halfH * tipX) / (tipX - leftX);
+      prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -edgeY });
+      prims.push({ kind: 'line', x1: 0, y1: edgeY, x2: 0, y2: 40 });
+    }
+    prims.push({
+      kind: 'polyline',
+      points: [
+        { x: leftX, y: -halfH },
+        { x: tipX, y: 0 },
+        { x: leftX, y: halfH },
+      ],
+      close: true,
+      fill: 'bg',
+    });
+    // Input signs
+    prims.push({ kind: 'line', x1: -28, y1: minusY, x2: -19, y2: minusY, widthScale: 1.0 });
+    prims.push({ kind: 'line', x1: -28, y1: plusY, x2: -19, y2: plusY, widthScale: 1.0 });
+    prims.push({
+      kind: 'line',
+      x1: -23.5,
+      y1: plusY - 4.5,
+      x2: -23.5,
+      y2: plusY + 4.5,
+      widthScale: 1.0,
+    });
+
+    // Comparator hysteresis symbol inside triangle
+    if (isComparator && comp.props.comparatorHysteresis !== false) {
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -12, y: 6 },
+          { x: 0, y: 6 },
+          { x: 4, y: -6 },
+          { x: 10, y: -6 },
+        ],
+        widthScale: 0.85,
+      });
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -6, y: 6 },
+          { x: -2, y: -6 },
+          { x: 6, y: -6 },
+        ],
+        widthScale: 0.85,
+      });
+    }
+  }
+}
+
 /**
  * Generate local-space vector primitives for a component under the chosen standard
  * (`iec` = IEC 60617 / JIS C 0617, `ieee` = IEEE/ANSI, `jis-legacy` = 旧JIS 慣用).
+ *
+ * When `connectedPinIds` is provided (from sheet wires), components with adaptive pins
+ * (such as `CTRL_SUM`) automatically hide unused leads and render arrows/signs cleanly.
  */
 export function buildSymbolPrimitives(
   comp: ComponentInstance,
   globalStandard: SymbolStandard,
+  connectedPinIds?: ReadonlySet<string>,
 ): SymbolPrimitive[] {
   const std = resolveComponentStandard(comp, globalStandard);
   const isZigzag = std === 'ieee' || std === 'jis-legacy';
   const prims: SymbolPrimitive[] = [];
 
   switch (comp.type) {
+    // --- Passive: Resistors ---
     case 'RESISTOR': {
-      if (isZigzag) {
-        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -24, y2: 0 });
-        prims.push({
-          kind: 'polyline',
-          points: [
-            { x: -24, y: 0 },
-            { x: -20, y: -8 },
-            { x: -12, y: 8 },
-            { x: -4, y: -8 },
-            { x: 4, y: 8 },
-            { x: 12, y: -8 },
-            { x: 20, y: 8 },
-            { x: 24, y: 0 },
-          ],
-        });
-        prims.push({ kind: 'line', x1: 24, y1: 0, x2: 40, y2: 0 });
-      } else {
-        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -22, y2: 0 });
-        prims.push({ kind: 'rect', x: -22, y: -8, w: 44, h: 16, fill: 'bg' });
-        prims.push({ kind: 'line', x1: 22, y1: 0, x2: 40, y2: 0 });
-      }
+      pushResistorBody(prims, isZigzag);
+      break;
+    }
+
+    case 'VARIABLE_RESISTOR': {
+      pushResistorBody(prims, isZigzag);
+      pushDiagonalArrow(prims);
+      break;
+    }
+
+    case 'TRIMMER_RESISTOR': {
+      pushResistorBody(prims, isZigzag);
+      pushTrimmerBar(prims);
       break;
     }
 
     case 'POTENTIOMETER': {
-      if (isZigzag) {
-        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -24, y2: 0 });
-        prims.push({
-          kind: 'polyline',
-          points: [
-            { x: -24, y: 0 },
-            { x: -20, y: -8 },
-            { x: -12, y: 8 },
-            { x: -4, y: -8 },
-            { x: 4, y: 8 },
-            { x: 12, y: -8 },
-            { x: 20, y: 8 },
-            { x: 24, y: 0 },
-          ],
-        });
-        prims.push({ kind: 'line', x1: 24, y1: 0, x2: 40, y2: 0 });
-      } else {
-        prims.push({ kind: 'line', x1: -40, y1: 0, x2: -22, y2: 0 });
-        prims.push({ kind: 'rect', x: -22, y: -8, w: 44, h: 16, fill: 'bg' });
-        prims.push({ kind: 'line', x1: 22, y1: 0, x2: 40, y2: 0 });
-      }
+      pushResistorBody(prims, isZigzag);
       prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -10 });
       prims.push(arrowHead(0, -8, 0, -24, 6.5));
       break;
     }
 
+    case 'THERMISTOR': {
+      pushResistorBody(prims, isZigzag);
+      // IEC 60617 thermistor hockey-stick diagonal bar
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -20, y: 15 },
+          { x: -12, y: 15 },
+          { x: 16, y: -15 },
+        ],
+        widthScale: 0.95,
+      });
+      const isPtc = comp.props.thermistorType === 'ptc';
+      prims.push({
+        kind: 'text',
+        x: 20,
+        y: -15,
+        text: isPtc ? '+t°' : '-t°',
+        fontSize: 9,
+        keepUpright: true,
+      });
+      break;
+    }
+
+    case 'LDR': {
+      prims.push({ kind: 'circle', cx: 0, cy: 0, r: 22, fill: 'bg', widthScale: 0.8 });
+      pushResistorBody(prims, isZigzag);
+      // Two incoming light arrows from top-left
+      prims.push({ kind: 'line', x1: -24, y1: -24, x2: -14, y2: -14, widthScale: 0.85 });
+      prims.push(arrowHead(-12, -12, -24, -24, 4.8));
+      prims.push({ kind: 'line', x1: -15, y1: -28, x2: -5, y2: -18, widthScale: 0.85 });
+      prims.push(arrowHead(-3, -16, -15, -28, 4.8));
+      break;
+    }
+
+    // --- Passive: Capacitors ---
     case 'CAPACITOR': {
       prims.push({ kind: 'line', x1: -40, y1: 0, x2: -5, y2: 0 });
       prims.push({ kind: 'line', x1: -5, y1: -14, x2: -5, y2: 14, widthScale: 1.25 });
@@ -183,32 +438,44 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    case 'VARIABLE_CAPACITOR': {
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -5, y2: 0 });
+      prims.push({ kind: 'line', x1: -5, y1: -14, x2: -5, y2: 14, widthScale: 1.25 });
+      prims.push({ kind: 'line', x1: 5, y1: -14, x2: 5, y2: 14, widthScale: 1.25 });
+      prims.push({ kind: 'line', x1: 5, y1: 0, x2: 40, y2: 0 });
+      pushDiagonalArrow(prims);
+      break;
+    }
+
+    case 'TRIMMER_CAPACITOR': {
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -5, y2: 0 });
+      prims.push({ kind: 'line', x1: -5, y1: -14, x2: -5, y2: 14, widthScale: 1.25 });
+      prims.push({ kind: 'line', x1: 5, y1: -14, x2: 5, y2: 14, widthScale: 1.25 });
+      prims.push({ kind: 'line', x1: 5, y1: 0, x2: 40, y2: 0 });
+      pushTrimmerBar(prims);
+      break;
+    }
+
+    // --- Passive: Inductors & Transformers ---
     case 'INDUCTOR': {
-      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -24, y2: 0 });
-      prims.push({ kind: 'line', x1: 24, y1: 0, x2: 40, y2: 0 });
-      if (std === 'jis-legacy') {
-        // Classic textbook looped coil
-        prims.push({
-          kind: 'path',
-          d:
-            'M -24 0 C -24 -13, -10 -13, -10 0 C -10 5, -14 5, -14 0 ' +
-            'C -14 -13, 0 -13, 0 0 C 0 5, -4 5, -4 0 ' +
-            'C -4 -13, 10 -13, 10 0 C 10 5, 6 5, 6 0 ' +
-            'C 6 -13, 24 -13, 24 0',
-        });
-      } else {
-        // 4 clean semicircular humps (IEC 60617 & clean IEEE)
-        const r = 6;
-        for (let i = 0; i < 4; i++) {
-          const cx = -18 + i * 12;
-          prims.push({ kind: 'arc', cx, cy: 0, r, startAngle: Math.PI, endAngle: 0, ccw: false });
-        }
-      }
+      pushInductorBody(prims, std);
+      break;
+    }
+
+    case 'INDUCTOR_CORE': {
+      pushInductorBody(prims, std);
+      prims.push({ kind: 'line', x1: -22, y1: -11.5, x2: 22, y2: -11.5, widthScale: 1.0 });
+      prims.push({ kind: 'line', x1: -22, y1: -15, x2: 22, y2: -15, widthScale: 1.0 });
+      break;
+    }
+
+    case 'VARIABLE_INDUCTOR': {
+      pushInductorBody(prims, std);
+      pushDiagonalArrow(prims);
       break;
     }
 
     case 'TRANSFORMER': {
-      // Primary leads & 3 vertical humps facing right
       prims.push({ kind: 'line', x1: -40, y1: -20, x2: -18, y2: -20 });
       prims.push({ kind: 'line', x1: -40, y1: 20, x2: -18, y2: 20 });
       for (let i = 0; i < 3; i++) {
@@ -223,10 +490,8 @@ export function buildSymbolPrimitives(
           ccw: false,
         });
       }
-      // Double iron core bars
       prims.push({ kind: 'line', x1: -3, y1: -22, x2: -3, y2: 22 });
       prims.push({ kind: 'line', x1: 3, y1: -22, x2: 3, y2: 22 });
-      // Secondary leads & 3 vertical humps facing left
       prims.push({ kind: 'line', x1: 18, y1: -20, x2: 40, y2: -20 });
       prims.push({ kind: 'line', x1: 18, y1: 20, x2: 40, y2: 20 });
       for (let i = 0; i < 3; i++) {
@@ -241,12 +506,12 @@ export function buildSymbolPrimitives(
           ccw: false,
         });
       }
-      // Polarity dots
       prims.push({ kind: 'circle', cx: -24, cy: -14, r: 2, fill: 'stroke' });
       prims.push({ kind: 'circle', cx: 24, cy: -14, r: 2, fill: 'stroke' });
       break;
     }
 
+    // --- Passive: Switches, Protection & Transducers ---
     case 'SWITCH_SPST': {
       prims.push({ kind: 'line', x1: -40, y1: 0, x2: -18, y2: 0 });
       prims.push({ kind: 'line', x1: 18, y1: 0, x2: 40, y2: 0 });
@@ -257,6 +522,34 @@ export function buildSymbolPrimitives(
       } else {
         prims.push({ kind: 'line', x1: -13, y1: -2, x2: 14, y2: -15, widthScale: 1.2 });
       }
+      break;
+    }
+
+    case 'SWITCH_SPDT': {
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -18, y2: 0 });
+      prims.push({ kind: 'line', x1: 18, y1: -20, x2: 40, y2: -20 });
+      prims.push({ kind: 'line', x1: 18, y1: 20, x2: 40, y2: 20 });
+      prims.push({ kind: 'circle', cx: -15, cy: 0, r: 3, fill: 'bg' });
+      prims.push({ kind: 'circle', cx: 15, cy: -20, r: 3, fill: 'bg' });
+      prims.push({ kind: 'circle', cx: 15, cy: 20, r: 3, fill: 'bg' });
+      if (comp.props.switchPosition === 'down') {
+        prims.push({ kind: 'line', x1: -12, y1: 1.5, x2: 13, y2: 18, widthScale: 1.2 });
+      } else {
+        prims.push({ kind: 'line', x1: -12, y1: -1.5, x2: 13, y2: -18, widthScale: 1.2 });
+      }
+      break;
+    }
+
+    case 'PUSH_BUTTON': {
+      const isNc = comp.props.pushButtonType === 'nc';
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -17, y2: 0 });
+      prims.push({ kind: 'line', x1: 17, y1: 0, x2: 40, y2: 0 });
+      prims.push({ kind: 'circle', cx: -14, cy: 0, r: 2.8, fill: 'bg' });
+      prims.push({ kind: 'circle', cx: 14, cy: 0, r: 2.8, fill: 'bg' });
+      const barY = isNc ? 4 : -9;
+      prims.push({ kind: 'line', x1: -16, y1: barY, x2: 16, y2: barY, widthScale: 1.2 });
+      prims.push({ kind: 'line', x1: 0, y1: barY, x2: 0, y2: -18, widthScale: 1.0 });
+      prims.push({ kind: 'line', x1: -8, y1: -18, x2: 8, y2: -18, widthScale: 1.2 });
       break;
     }
 
@@ -274,26 +567,65 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    case 'CRYSTAL': {
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -11, y2: 0 });
+      prims.push({ kind: 'line', x1: 11, y1: 0, x2: 40, y2: 0 });
+      prims.push({ kind: 'line', x1: -11, y1: -12, x2: -11, y2: 12, widthScale: 1.2 });
+      prims.push({ kind: 'line', x1: 11, y1: -12, x2: 11, y2: 12, widthScale: 1.2 });
+      prims.push({ kind: 'rect', x: -6, y: -15, w: 12, h: 30, fill: 'bg' });
+      break;
+    }
+
+    case 'LAMP': {
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -16, y2: 0 });
+      prims.push({ kind: 'line', x1: 16, y1: 0, x2: 40, y2: 0 });
+      prims.push({ kind: 'circle', cx: 0, cy: 0, r: 16, fill: 'bg' });
+      prims.push({ kind: 'line', x1: -11.3, y1: -11.3, x2: 11.3, y2: 11.3 });
+      prims.push({ kind: 'line', x1: 11.3, y1: -11.3, x2: -11.3, y2: 11.3 });
+      break;
+    }
+
+    case 'SPEAKER': {
+      prims.push({ kind: 'line', x1: -40, y1: -20, x2: -14, y2: -20 });
+      prims.push({ kind: 'line', x1: -14, y1: -20, x2: -14, y2: -12 });
+      prims.push({ kind: 'line', x1: -40, y1: 20, x2: -14, y2: 20 });
+      prims.push({ kind: 'line', x1: -14, y1: 20, x2: -14, y2: 12 });
+      prims.push({ kind: 'rect', x: -14, y: -13, w: 14, h: 26, fill: 'bg' });
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: 0, y: -13 },
+          { x: 20, y: -26 },
+          { x: 20, y: 26 },
+          { x: 0, y: 13 },
+        ],
+        close: true,
+        fill: 'bg',
+      });
+      break;
+    }
+
+    // --- Sources & Power ---
     case 'DC_VOLTAGE': {
-      if (std === 'jis-legacy') {
-        // Classic battery cell symbol (long thin +, short thick -)
-        prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -5 });
-        prims.push({ kind: 'line', x1: -18, y1: -5, x2: 18, y2: -5, widthScale: 1.1 });
-        prims.push({ kind: 'line', x1: -10, y1: 5, x2: 10, y2: 5, widthScale: 2.2 });
-        prims.push({ kind: 'line', x1: 0, y1: 5, x2: 0, y2: 40 });
-        // small + mark
-        prims.push({ kind: 'line', x1: 11, y1: -14, x2: 17, y2: -14, widthScale: 0.85 });
-        prims.push({ kind: 'line', x1: 14, y1: -17, x2: 14, y2: -11, widthScale: 0.85 });
+      const styleOpt = comp.props.dcSourceStyle ?? 'auto';
+      const resolved = styleOpt === 'auto' ? (std === 'jis-legacy' ? 'cell' : 'circle') : styleOpt;
+      if (resolved === 'cell') {
+        pushBatteryCell(prims, false);
+      } else if (resolved === 'battery') {
+        pushBatteryCell(prims, true);
       } else {
         prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -20 });
         prims.push({ kind: 'line', x1: 0, y1: 20, x2: 0, y2: 40 });
         prims.push({ kind: 'circle', cx: 0, cy: 0, r: 20, fill: 'bg' });
-        // +
         prims.push({ kind: 'line', x1: -4.5, y1: -8, x2: 4.5, y2: -8, widthScale: 0.9 });
         prims.push({ kind: 'line', x1: 0, y1: -12.5, x2: 0, y2: -3.5, widthScale: 0.9 });
-        // -
         prims.push({ kind: 'line', x1: -4.5, y1: 9, x2: 4.5, y2: 9, widthScale: 0.9 });
       }
+      break;
+    }
+
+    case 'BATTERY': {
+      pushBatteryCell(prims, comp.props.batteryStyle === 'multi');
       break;
     }
 
@@ -305,19 +637,48 @@ export function buildSymbolPrimitives(
       break;
     }
 
-    case 'CURRENT_SOURCE': {
+    case 'PULSE_SOURCE': {
       prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -20 });
       prims.push({ kind: 'line', x1: 0, y1: 20, x2: 0, y2: 40 });
       prims.push({ kind: 'circle', cx: 0, cy: 0, r: 20, fill: 'bg' });
-      if (std === 'iec') {
-        // IEC 60617 current source: horizontal bar + direction arrow beside it
-        prims.push({ kind: 'line', x1: -20, y1: 0, x2: 20, y2: 0 });
-        prims.push({ kind: 'line', x1: 26, y1: 10, x2: 26, y2: -10, widthScale: 0.85 });
-        prims.push(arrowHead(26, -12, 26, 10, 5.5));
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -12, y: 5 },
+          { x: -6, y: 5 },
+          { x: -6, y: -6 },
+          { x: 5, y: -6 },
+          { x: 5, y: 5 },
+          { x: 12, y: 5 },
+        ],
+        widthScale: 0.95,
+      });
+      break;
+    }
+
+    case 'CURRENT_SOURCE': {
+      const styleOpt = comp.props.currentSourceStyle ?? 'auto';
+      const resolved = styleOpt === 'auto' ? (std === 'iec' ? 'iec-bar' : 'arrow') : styleOpt;
+      if (resolved === 'double-circle') {
+        // Classic textbook double overlapping circles current source
+        prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -21 });
+        prims.push({ kind: 'line', x1: 0, y1: 21, x2: 0, y2: 40 });
+        prims.push({ kind: 'circle', cx: 0, cy: -7.5, r: 13.5, fill: 'bg' });
+        prims.push({ kind: 'circle', cx: 0, cy: 7.5, r: 13.5, fill: 'none' });
+        prims.push({ kind: 'line', x1: 21, y1: 11, x2: 21, y2: -9, widthScale: 0.85 });
+        prims.push(arrowHead(21, -12, 21, 11, 5.5));
       } else {
-        // IEEE / classic textbook: upward arrow inside circle
-        prims.push({ kind: 'line', x1: 0, y1: 12, x2: 0, y2: -9 });
-        prims.push(arrowHead(0, -12, 0, 12, 6.5));
+        prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -20 });
+        prims.push({ kind: 'line', x1: 0, y1: 20, x2: 0, y2: 40 });
+        prims.push({ kind: 'circle', cx: 0, cy: 0, r: 20, fill: 'bg' });
+        if (resolved === 'iec-bar') {
+          prims.push({ kind: 'line', x1: -20, y1: 0, x2: 20, y2: 0 });
+          prims.push({ kind: 'line', x1: 26, y1: 10, x2: 26, y2: -10, widthScale: 0.85 });
+          prims.push(arrowHead(26, -12, 26, 10, 5.5));
+        } else {
+          prims.push({ kind: 'line', x1: 0, y1: 12, x2: 0, y2: -9 });
+          prims.push(arrowHead(0, -12, 0, 12, 6.5));
+        }
       }
       break;
     }
@@ -369,6 +730,21 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    case 'GND_SIGNAL': {
+      prims.push({ kind: 'line', x1: 0, y1: -20, x2: 0, y2: -2 });
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -12, y: -2 },
+          { x: 12, y: -2 },
+          { x: 0, y: 15 },
+        ],
+        close: true,
+        fill: 'bg',
+      });
+      break;
+    }
+
     case 'GND_CHASSIS': {
       prims.push({ kind: 'line', x1: 0, y1: -20, x2: 0, y2: 0 });
       prims.push({ kind: 'line', x1: -12, y1: 0, x2: 12, y2: 0, widthScale: 1.1 });
@@ -400,12 +776,22 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    // --- Semiconductors: Diodes ---
     case 'DIODE':
     case 'ZENER_DIODE':
     case 'LED':
-    case 'SCHOTTKY_DIODE': {
+    case 'SCHOTTKY_DIODE':
+    case 'PHOTODIODE':
+    case 'VARACTOR_DIODE':
+    case 'TUNNEL_DIODE': {
       prims.push({ kind: 'line', x1: -40, y1: 0, x2: -10, y2: 0 });
-      prims.push({ kind: 'line', x1: 10, y1: 0, x2: 40, y2: 0 });
+      prims.push({
+        kind: 'line',
+        x1: comp.type === 'VARACTOR_DIODE' ? 14 : 10,
+        y1: 0,
+        x2: 40,
+        y2: 0,
+      });
       prims.push({
         kind: 'polyline',
         points: [
@@ -440,6 +826,20 @@ export function buildSymbolPrimitives(
           ],
           widthScale: 1.1,
         });
+      } else if (comp.type === 'TUNNEL_DIODE') {
+        prims.push({
+          kind: 'polyline',
+          points: [
+            { x: 5, y: -11 },
+            { x: 10, y: -11 },
+            { x: 10, y: 11 },
+            { x: 5, y: 11 },
+          ],
+          widthScale: 1.15,
+        });
+      } else if (comp.type === 'VARACTOR_DIODE') {
+        prims.push({ kind: 'line', x1: 10, y1: -11, x2: 10, y2: 11, widthScale: 1.2 });
+        prims.push({ kind: 'line', x1: 14.5, y1: -11, x2: 14.5, y2: 11, widthScale: 1.2 });
       } else {
         prims.push({ kind: 'line', x1: 10, y1: -11, x2: 10, y2: 11, widthScale: 1.25 });
       }
@@ -448,23 +848,25 @@ export function buildSymbolPrimitives(
         prims.push(arrowHead(10, -25, -1, -14, 5));
         prims.push({ kind: 'line', x1: 6, y1: -10, x2: 15, y2: -19, widthScale: 0.85 });
         prims.push(arrowHead(17, -21, 6, -10, 5));
+      } else if (comp.type === 'PHOTODIODE') {
+        prims.push({ kind: 'line', x1: -12, y1: -24, x2: -3, y2: -15, widthScale: 0.85 });
+        prims.push(arrowHead(-1, -13, -12, -24, 5));
+        prims.push({ kind: 'line', x1: -4, y1: -27, x2: 5, y2: -18, widthScale: 0.85 });
+        prims.push(arrowHead(7, -16, -4, -27, 5));
       }
       break;
     }
 
+    // --- Semiconductors: BJT / MOSFET / JFET / SCR ---
     case 'BJT_NPN':
     case 'BJT_PNP': {
-      // Optional circle envelope for IEC & old JIS
       if (std === 'iec' || std === 'jis-legacy') {
         prims.push({ kind: 'circle', cx: 3, cy: 0, r: 24, fill: 'bg', widthScale: 0.85 });
       }
-      // Base lead & bar
       prims.push({ kind: 'line', x1: -40, y1: 0, x2: -8, y2: 0 });
       prims.push({ kind: 'line', x1: -8, y1: -16, x2: -8, y2: 16, widthScale: 1.6 });
-      // Collector
       prims.push({ kind: 'line', x1: -8, y1: -7, x2: 20, y2: -24 });
       prims.push({ kind: 'line', x1: 20, y1: -24, x2: 20, y2: -40 });
-      // Emitter
       prims.push({ kind: 'line', x1: -8, y1: 7, x2: 20, y2: 24 });
       prims.push({ kind: 'line', x1: 20, y1: 24, x2: 20, y2: 40 });
       if (comp.type === 'BJT_NPN') {
@@ -480,20 +882,15 @@ export function buildSymbolPrimitives(
       if (std === 'iec' || std === 'jis-legacy') {
         prims.push({ kind: 'circle', cx: 4, cy: 0, r: 25, fill: 'bg', widthScale: 0.8 });
       }
-      // Gate lead & insulated gate bar
       prims.push({ kind: 'line', x1: -40, y1: 0, x2: -13, y2: 0 });
       prims.push({ kind: 'line', x1: -13, y1: -16, x2: -13, y2: 16, widthScale: 1.25 });
-      // Broken 3-segment enhancement channel
       prims.push({ kind: 'line', x1: -6, y1: -18, x2: -6, y2: -9, widthScale: 1.35 });
       prims.push({ kind: 'line', x1: -6, y1: -4.5, x2: -6, y2: 4.5, widthScale: 1.35 });
       prims.push({ kind: 'line', x1: -6, y1: 9, x2: -6, y2: 18, widthScale: 1.35 });
-      // Drain
       prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
       prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
-      // Source
       prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
       prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
-      // Body / substrate tie to source + polarity arrow
       prims.push({ kind: 'line', x1: -6, y1: 0, x2: 20, y2: 0 });
       prims.push({ kind: 'line', x1: 20, y1: 0, x2: 20, y2: 14 });
       prims.push({ kind: 'circle', cx: 20, cy: 14, r: 2, fill: 'stroke' });
@@ -505,50 +902,94 @@ export function buildSymbolPrimitives(
       break;
     }
 
-    case 'OPAMP': {
-      const swap = Boolean(comp.props.opampSwapInputs);
-      // Leads
-      prims.push({ kind: 'line', x1: -60, y1: -20, x2: -40, y2: -20 });
-      prims.push({ kind: 'line', x1: -60, y1: 20, x2: -40, y2: 20 });
-      prims.push({ kind: 'line', x1: 42, y1: 0, x2: 60, y2: 0 });
-      if (comp.props.opampPowerPins) {
-        prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -18 });
-        prims.push({ kind: 'line', x1: 0, y1: 18, x2: 0, y2: 40 });
+    case 'JFET_N':
+    case 'JFET_P': {
+      if (std === 'iec' || std === 'jis-legacy') {
+        prims.push({ kind: 'circle', cx: 4, cy: 0, r: 24, fill: 'bg', widthScale: 0.8 });
       }
-      // Triangle body
+      // Solid channel bar
+      prims.push({ kind: 'line', x1: -6, y1: -18, x2: -6, y2: 18, widthScale: 1.5 });
+      // Gate lead & arrow
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -6, y2: 0 });
+      if (comp.type === 'JFET_N') {
+        prims.push(arrowHead(-7, 0, -24, 0, 6.5));
+      } else {
+        prims.push(arrowHead(-20, 0, -6, 0, 6.5));
+      }
+      // Drain & Source
+      prims.push({ kind: 'line', x1: -6, y1: -14, x2: 20, y2: -14 });
+      prims.push({ kind: 'line', x1: 20, y1: -14, x2: 20, y2: -40 });
+      prims.push({ kind: 'line', x1: -6, y1: 14, x2: 20, y2: 14 });
+      prims.push({ kind: 'line', x1: 20, y1: 14, x2: 20, y2: 40 });
+      break;
+    }
+
+    case 'SCR': {
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -10, y2: 0 });
+      prims.push({ kind: 'line', x1: 10, y1: 0, x2: 40, y2: 0 });
       prims.push({
         kind: 'polyline',
         points: [
-          { x: -40, y: -36 },
-          { x: 42, y: 0 },
-          { x: -40, y: 36 },
+          { x: -10, y: -11 },
+          { x: 10, y: 0 },
+          { x: -10, y: 11 },
+        ],
+        close: true,
+        fill: std === 'ieee' ? 'stroke' : 'bg',
+      });
+      prims.push({ kind: 'line', x1: 10, y1: -11, x2: 10, y2: 11, widthScale: 1.25 });
+      // Gate lead angled from cathode bar
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: 10, y: 7 },
+          { x: 20, y: 18 },
+          { x: 20, y: 40 },
+        ],
+      });
+      break;
+    }
+
+    // --- Analog IC & Meters ---
+    case 'OPAMP': {
+      pushOpampSymbol(prims, comp, false);
+      break;
+    }
+
+    case 'COMPARATOR': {
+      pushOpampSymbol(prims, comp, true);
+      break;
+    }
+
+    case 'BUFFER_AMP': {
+      // Equilateral triangle: side 50.8 (-25.4..25.4), height 44 (-22..+22)
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -22, y2: 0 });
+      prims.push({ kind: 'line', x1: 22, y1: 0, x2: 40, y2: 0 });
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -22, y: -25.4 },
+          { x: 22, y: 0 },
+          { x: -22, y: 25.4 },
         ],
         close: true,
         fill: 'bg',
       });
-      // Input signs
-      const topY = -20;
-      const botY = 20;
-      const plusY = swap ? topY : botY;
-      const minusY = swap ? botY : topY;
-      // minus
-      prims.push({ kind: 'line', x1: -33, y1: minusY, x2: -23, y2: minusY, widthScale: 1.0 });
-      // plus
-      prims.push({ kind: 'line', x1: -33, y1: plusY, x2: -23, y2: plusY, widthScale: 1.0 });
-      prims.push({ kind: 'line', x1: -28, y1: plusY - 5, x2: -28, y2: plusY + 5, widthScale: 1.0 });
       break;
     }
 
     case 'VOLTMETER':
-    case 'AMMETER': {
+    case 'AMMETER':
+    case 'OHMMETER': {
       prims.push({ kind: 'line', x1: -40, y1: 0, x2: -18, y2: 0 });
       prims.push({ kind: 'line', x1: 18, y1: 0, x2: 40, y2: 0 });
       prims.push({ kind: 'circle', cx: 0, cy: 0, r: 18, fill: 'bg' });
+      const letter = comp.type === 'VOLTMETER' ? 'V' : comp.type === 'AMMETER' ? 'A' : 'Ω';
       prims.push({
         kind: 'text',
         x: 0,
         y: 0,
-        text: comp.type === 'VOLTMETER' ? 'V' : 'A',
+        text: letter,
         fontSize: 16,
         bold: true,
         keepUpright: true,
@@ -556,12 +997,52 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    case 'WATTMETER': {
+      prims.push({ kind: 'line', x1: -40, y1: -20, x2: -14, y2: -20 });
+      prims.push({ kind: 'line', x1: -14, y1: -20, x2: -14, y2: -12 });
+      prims.push({ kind: 'line', x1: -40, y1: 20, x2: -14, y2: 20 });
+      prims.push({ kind: 'line', x1: -14, y1: 20, x2: -14, y2: 12 });
+      prims.push({ kind: 'line', x1: 14, y1: -12, x2: 14, y2: -20 });
+      prims.push({ kind: 'line', x1: 14, y1: -20, x2: 40, y2: -20 });
+      prims.push({ kind: 'line', x1: 14, y1: 12, x2: 14, y2: 20 });
+      prims.push({ kind: 'line', x1: 14, y1: 20, x2: 40, y2: 20 });
+      prims.push({ kind: 'circle', cx: 0, cy: 0, r: 20, fill: 'bg' });
+      prims.push({
+        kind: 'text',
+        x: 0,
+        y: 0,
+        text: 'W',
+        fontSize: 15,
+        bold: true,
+        keepUpright: true,
+      });
+      break;
+    }
+
+    case 'OSCILLOSCOPE': {
+      prims.push({ kind: 'line', x1: -40, y1: -20, x2: -22, y2: -20 });
+      prims.push({ kind: 'line', x1: -40, y1: 20, x2: -22, y2: 20 });
+      prims.push({ kind: 'rect', x: -22, y: -24, w: 46, h: 48, fill: 'bg' });
+      prims.push({ kind: 'rect', x: -16, y: -16, w: 34, h: 24, fill: 'none', widthScale: 0.75 });
+      prims.push({
+        kind: 'path',
+        d: 'M -13 -4 C -9 -14, -5 -14, -1 -4 C 3 6, 7 6, 11 -4 C 13 -9, 14 -9, 15 -4',
+        widthScale: 0.9,
+      });
+      prims.push({ kind: 'circle', cx: -8, cy: 16, r: 2.5, fill: 'none', widthScale: 0.75 });
+      prims.push({ kind: 'circle', cx: 8, cy: 16, r: 2.5, fill: 'none', widthScale: 0.75 });
+      break;
+    }
+
+    // --- Digital Logic Gates ---
     case 'LOGIC_AND':
     case 'LOGIC_OR':
     case 'LOGIC_NAND':
     case 'LOGIC_NOR':
-    case 'LOGIC_XOR': {
-      const hasBubble = comp.type === 'LOGIC_NAND' || comp.type === 'LOGIC_NOR';
+    case 'LOGIC_XOR':
+    case 'LOGIC_XNOR': {
+      const hasBubble =
+        comp.type === 'LOGIC_NAND' || comp.type === 'LOGIC_NOR' || comp.type === 'LOGIC_XNOR';
       const outStart = hasBubble ? 38 : 30;
       prims.push({ kind: 'line', x1: 30, y1: 0, x2: 60, y2: 0 });
       if (std === 'iec') {
@@ -571,7 +1052,7 @@ export function buildSymbolPrimitives(
         const sym =
           comp.type === 'LOGIC_AND' || comp.type === 'LOGIC_NAND'
             ? '&'
-            : comp.type === 'LOGIC_XOR'
+            : comp.type === 'LOGIC_XOR' || comp.type === 'LOGIC_XNOR'
               ? '=1'
               : '≥1';
         prims.push({
@@ -593,11 +1074,11 @@ export function buildSymbolPrimitives(
             fill: 'bg',
           });
         } else {
-          // OR / NOR / XOR
-          const leadEnd = comp.type === 'LOGIC_XOR' ? -34 : -26;
+          const isXorFamily = comp.type === 'LOGIC_XOR' || comp.type === 'LOGIC_XNOR';
+          const leadEnd = isXorFamily ? -34 : -26;
           prims.push({ kind: 'line', x1: -60, y1: -20, x2: leadEnd, y2: -20 });
           prims.push({ kind: 'line', x1: -60, y1: 20, x2: leadEnd, y2: 20 });
-          if (comp.type === 'LOGIC_XOR') {
+          if (isXorFamily) {
             prims.push({ kind: 'path', d: 'M -39 -28 Q -25 0 -39 28' });
           }
           prims.push({
@@ -647,7 +1128,9 @@ export function buildSymbolPrimitives(
       break;
     }
 
-    case 'CTRL_BLOCK': {
+    // --- Control Theory Block Diagram ---
+    case 'CTRL_BLOCK':
+    case 'CTRL_INTEGRATOR': {
       prims.push({ kind: 'line', x1: -60, y1: 0, x2: -44, y2: 0 });
       prims.push({ kind: 'line', x1: 44, y1: 0, x2: 60, y2: 0 });
       prims.push(arrowHead(-44, 0, -60, 0, 5.5));
@@ -655,15 +1138,38 @@ export function buildSymbolPrimitives(
       break;
     }
 
-    case 'CTRL_GAIN': {
-      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -24, y2: 0 });
-      prims.push({ kind: 'line', x1: 24, y1: 0, x2: 40, y2: 0 });
+    case 'CTRL_SATURATION': {
+      prims.push({ kind: 'line', x1: -60, y1: 0, x2: -44, y2: 0 });
+      prims.push({ kind: 'line', x1: 44, y1: 0, x2: 60, y2: 0 });
+      prims.push(arrowHead(-44, 0, -60, 0, 5.5));
+      prims.push({ kind: 'rect', x: -44, y: -22, w: 88, h: 44, fill: 'bg' });
+      // Axes
+      prims.push({ kind: 'line', x1: -32, y1: 0, x2: 32, y2: 0, widthScale: 0.55 });
+      prims.push({ kind: 'line', x1: 0, y1: -16, x2: 0, y2: 16, widthScale: 0.55 });
+      // Saturation curve
       prims.push({
         kind: 'polyline',
         points: [
-          { x: -24, y: -22 },
-          { x: 24, y: 0 },
-          { x: -24, y: 22 },
+          { x: -28, y: 12 },
+          { x: -12, y: 12 },
+          { x: 12, y: -12 },
+          { x: 28, y: -12 },
+        ],
+        widthScale: 1.15,
+      });
+      break;
+    }
+
+    case 'CTRL_GAIN': {
+      // Equilateral gain triangle: side 46 (-23..23), height 40 (-20..20)
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -20, y2: 0 });
+      prims.push({ kind: 'line', x1: 20, y1: 0, x2: 40, y2: 0 });
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -20, y: -23 },
+          { x: 20, y: 0 },
+          { x: -20, y: 23 },
         ],
         close: true,
         fill: 'bg',
@@ -672,44 +1178,108 @@ export function buildSymbolPrimitives(
     }
 
     case 'CTRL_SUM': {
-      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -16, y2: 0 });
-      prims.push({ kind: 'line', x1: 16, y1: 0, x2: 40, y2: 0 });
-      prims.push({ kind: 'line', x1: 0, y1: -40, x2: 0, y2: -16 });
-      prims.push({ kind: 'line', x1: 0, y1: 16, x2: 0, y2: 40 });
-      prims.push({ kind: 'circle', cx: 0, cy: 0, r: 16, fill: 'bg' });
-      // Diagonal X inside summing junction
-      prims.push({ kind: 'line', x1: -11.3, y1: -11.3, x2: 11.3, y2: 11.3, widthScale: 0.75 });
-      prims.push({ kind: 'line', x1: 11.3, y1: -11.3, x2: -11.3, y2: 11.3, widthScale: 0.75 });
-      const leftSign = comp.props.sumLeftSign ?? '+';
-      const topSign = comp.props.sumTopSign ?? 'none';
-      const botSign = comp.props.sumBottomSign ?? '-';
-      prims.push({
-        kind: 'text',
-        x: -9.5,
-        y: 0,
-        text: leftSign,
-        fontSize: 10,
-        bold: true,
-        keepUpright: true,
+      const style = comp.props.sumStyle ?? 'plain';
+      const showArrows = comp.props.sumShowArrows ?? true;
+      const r = style === 'plain' ? 13 : 16;
+
+      const ports: Array<{
+        id: 'left' | 'right' | 'top' | 'bottom';
+        sign: SumPortSign;
+        outerX: number;
+        outerY: number;
+        edgeX: number;
+        edgeY: number;
+        extSignX: number;
+        extSignY: number;
+        intSignX: number;
+        intSignY: number;
+      }> = [
+        {
+          id: 'left',
+          sign: comp.props.sumLeftSign ?? '+',
+          outerX: -40,
+          outerY: 0,
+          edgeX: -r,
+          edgeY: 0,
+          extSignX: -22,
+          extSignY: -10.5,
+          intSignX: -9.5,
+          intSignY: 0,
+        },
+        {
+          id: 'right',
+          sign: comp.props.sumRightSign ?? 'out',
+          outerX: 40,
+          outerY: 0,
+          edgeX: r,
+          edgeY: 0,
+          extSignX: 22,
+          extSignY: -10.5,
+          intSignX: 9.5,
+          intSignY: 0,
+        },
+        {
+          id: 'top',
+          sign: comp.props.sumTopSign ?? 'none',
+          outerX: 0,
+          outerY: -40,
+          edgeX: 0,
+          edgeY: -r,
+          extSignX: 11,
+          extSignY: -22,
+          intSignX: 0,
+          intSignY: -9.5,
+        },
+        {
+          id: 'bottom',
+          sign: comp.props.sumBottomSign ?? '-',
+          outerX: 0,
+          outerY: 40,
+          edgeX: 0,
+          edgeY: r,
+          extSignX: 11,
+          extSignY: 22,
+          intSignX: 0,
+          intSignY: 9.5,
+        },
+      ];
+
+      const hasAnyConnected = Boolean(connectedPinIds && connectedPinIds.size > 0);
+      const activePorts = ports.filter((p) => {
+        if (hasAnyConnected) {
+          return connectedPinIds!.has(p.id);
+        }
+        // When detached (e.g. palette preview or freshly dropped), show configured active ports only
+        return p.sign !== 'none';
       });
-      if (topSign !== 'none') {
-        prims.push({
-          kind: 'text',
-          x: 0,
-          y: -9.5,
-          text: topSign,
-          fontSize: 10,
-          bold: true,
-          keepUpright: true,
-        });
+
+      // Draw leads & incoming arrowheads for active (connected) ports
+      for (const p of activePorts) {
+        prims.push({ kind: 'line', x1: p.outerX, y1: p.outerY, x2: p.edgeX, y2: p.edgeY });
+        const isInput = p.sign !== 'out';
+        if (isInput && showArrows) {
+          prims.push(arrowHead(p.edgeX, p.edgeY, p.outerX, p.outerY, 6));
+        }
       }
-      if (botSign !== 'none') {
+
+      // Summing junction circle
+      prims.push({ kind: 'circle', cx: 0, cy: 0, r, fill: 'bg' });
+
+      if (style === 'cross') {
+        const d = r * 0.707;
+        prims.push({ kind: 'line', x1: -d, y1: -d, x2: d, y2: d, widthScale: 0.75 });
+        prims.push({ kind: 'line', x1: d, y1: -d, x2: -d, y2: d, widthScale: 0.75 });
+      }
+
+      // Draw + / - polarity marks
+      for (const p of activePorts) {
+        if (p.sign !== '+' && p.sign !== '-') continue;
         prims.push({
           kind: 'text',
-          x: 0,
-          y: 9.5,
-          text: botSign,
-          fontSize: 10,
+          x: style === 'plain' ? p.extSignX : p.intSignX,
+          y: style === 'plain' ? p.extSignY : p.intSignY,
+          text: p.sign,
+          fontSize: style === 'plain' ? 12 : 10,
           bold: true,
           keepUpright: true,
         });
@@ -717,6 +1287,12 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    case 'CTRL_BRANCH': {
+      prims.push({ kind: 'circle', cx: 0, cy: 0, r: 3.5, fill: 'stroke' });
+      break;
+    }
+
+    // --- Wiring & Annotations ---
     case 'PORT': {
       prims.push({
         kind: 'circle',
@@ -734,9 +1310,86 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    case 'TEST_POINT': {
+      prims.push({ kind: 'line', x1: 0, y1: 0, x2: 0, y2: -10 });
+      prims.push({ kind: 'circle', cx: 0, cy: -15, r: 5, fill: 'bg', widthScale: 1.1 });
+      break;
+    }
+
+    case 'VOLTAGE_ARROW': {
+      const len = Math.max(40, comp.props.arrowLength ?? 80);
+      const half = len / 2 - 4;
+      const style = comp.props.arrowStyle ?? 'curved';
+      if (style === 'curved') {
+        const bow = Math.min(18, Math.max(10, len * 0.18));
+        prims.push({
+          kind: 'path',
+          d: `M 4 ${half} Q ${4 - bow} 0 4 ${-half}`,
+          widthScale: 0.95,
+        });
+        prims.push(arrowHead(4, -half, 4 - bow, 0, 6.5));
+        if (comp.props.voltageArrowPolarity) {
+          prims.push({
+            kind: 'text',
+            x: 13,
+            y: -half + 3,
+            text: '+',
+            fontSize: 11,
+            bold: true,
+            keepUpright: true,
+          });
+          prims.push({
+            kind: 'text',
+            x: 13,
+            y: half - 3,
+            text: '−',
+            fontSize: 11,
+            bold: true,
+            keepUpright: true,
+          });
+        }
+      } else {
+        prims.push({
+          kind: 'line',
+          x1: 0,
+          y1: style === 'double' ? half - 3 : half,
+          x2: 0,
+          y2: -half + 3,
+          widthScale: 0.95,
+        });
+        prims.push(arrowHead(0, -half, 0, half, 6.5));
+        if (style === 'double') {
+          prims.push(arrowHead(0, half, 0, -half, 6.5));
+        }
+        if (comp.props.voltageArrowPolarity) {
+          prims.push({
+            kind: 'text',
+            x: 10,
+            y: -half + 4,
+            text: '+',
+            fontSize: 11,
+            bold: true,
+            keepUpright: true,
+          });
+          prims.push({
+            kind: 'text',
+            x: 10,
+            y: half - 4,
+            text: '−',
+            fontSize: 11,
+            bold: true,
+            keepUpright: true,
+          });
+        }
+      }
+      break;
+    }
+
     case 'CURRENT_ARROW': {
-      prims.push({ kind: 'line', x1: -22, y1: 0, x2: 18, y2: 0, widthScale: 1.05 });
-      prims.push(arrowHead(22, 0, -22, 0, 7));
+      const len = Math.max(36, comp.props.arrowLength ?? 60);
+      const half = len / 2 - 8;
+      prims.push({ kind: 'line', x1: -half, y1: 0, x2: half - 4, y2: 0, widthScale: 1.05 });
+      prims.push(arrowHead(half, 0, -half, 0, 7));
       break;
     }
 

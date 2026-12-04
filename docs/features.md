@@ -37,19 +37,35 @@ generated:
 | `ieee`       | `IEEE / ANSI`      | 米国規格。ジグザグ抵抗、ループコイル、湾曲極性コンデンサ、IEEE 論理ゲート記号    |
 | `jis-legacy` | `旧JIS (慣用)`     | 日本の電気・電子回路教科書で定番のジグザグ抵抗・ループコイル・慣用記号           |
 
-## 3. 搭載コンポーネント一覧
+## 3. 搭載コンポーネント一覧（全 65 素子・サブカテゴリ分類）
 
-- **受動素子**: 抵抗 (`RESISTOR`), 可変抵抗 (`POTENTIOMETER`), コンデンサ (`CAPACITOR`), 電解コンデンサ (`CAPACITOR_POL`), インダクタ (`INDUCTOR`), 変圧器 (`TRANSFORMER`), スイッチ (`SWITCH_SPST`), ヒューズ (`FUSE`)
-- **電源・基準**: 直流電圧源 (`DC_VOLTAGE`), 交流電圧源 (`AC_VOLTAGE`), 電流源 (`CURRENT_SOURCE`), 従属電圧源 (`DEP_VOLTAGE`), 従属電流源 (`DEP_CURRENT`), 接地 (`GND`), シャーシ接地 (`GND_CHASSIS`), 電源レール (`VCC`)
-- **半導体**: ダイオード (`DIODE`), ツェナーダイオード (`ZENER_DIODE`), LED (`LED`), ショットキーダイオード (`SCHOTTKY_DIODE`), NPN BJT (`BJT_NPN`), PNP BJT (`BJT_PNP`), NMOS (`MOSFET_N`), PMOS (`MOSFET_P`)
-- **アナログ IC・計器**: オペアンプ (`OPAMP`), 電圧計 (`VOLTMETER`), 電流計 (`AMMETER`)
-- **デジタル論理ゲート（オプション）**: `LOGIC_AND`, `LOGIC_OR`, `LOGIC_NOT`, `LOGIC_NAND`, `LOGIC_NOR`, `LOGIC_XOR`, `LOGIC_BUF`
-- **制御・ブロック線図（オプション）**: 伝達関数ブロック (`CTRL_BLOCK`), 加え合わせ点 (`CTRL_SUM`), ゲイン (`CTRL_GAIN`)
-- **配線・注釈**: 入出力端子 (`PORT`), ネットラベル (`NET_LABEL`), 自由テキスト (`TEXT_LABEL`), 電流矢印 (`CURRENT_ARROW`)
+左パーツパレットは **「端子・ラベル・注釈」を最上位** に配置し、各カテゴリ配下にサブカテゴリ（折りたたみ・検索対応）を備えます：
 
-## 4. 数式・工学ラベル表記
+- **端子・ラベル・注釈**:
+  - _端子・ノード_: 入出力端子 (`PORT`), ノードラベル (`NET_LABEL`), テストポイント (`TEST_POINT`)
+  - _電圧・電流矢印_: 電圧矢印 (`VOLTAGE_ARROW`：弧状/直線/両矢印・長さ可変・±表示), 電流矢印 (`CURRENT_ARROW`：長さ可変)
+  - _テキスト注釈_: 数式テキスト注釈 (`TEXT_LABEL`)
+- **受動素子 (R / L / C)**:
+  - _抵抗_: 抵抗器 (`RESISTOR`), 可変抵抗 (`VARIABLE_RESISTOR`), 半固定抵抗 (`TRIMMER_RESISTOR`), 摺動抵抗 (`POTENTIOMETER`), サーミスタ (`THERMISTOR`), 光導電セル (`LDR`)
+  - _コンデンサ_: コンデンサ (`CAPACITOR`), 電解コンデンサ (`CAPACITOR_POL`), 可変コンデンサ (`VARIABLE_CAPACITOR`), 半固定コンデンサ (`TRIMMER_CAPACITOR`)
+  - _インダクタ・トランス_: インダクタ (`INDUCTOR`), 鉄心入りインダクタ (`INDUCTOR_CORE`), 可変インダクタ (`VARIABLE_INDUCTOR`), 変圧器 (`TRANSFORMER`)
+  - _スイッチ・保護・変換器_: SPST スイッチ (`SWITCH_SPST`), SPDT 切替スイッチ (`SWITCH_SPDT`), 押しボタン (`PUSH_BUTTON`), ヒューズ (`FUSE`), 水晶振動子 (`CRYSTAL`), ランプ (`LAMP`), スピーカ (`SPEAKER`)
+- **電源・接地**:
+  - _電圧源・電池_: 直流電圧源 (`DC_VOLTAGE`：円形± / 単セル平行線 / 組電池切替可), 直流電池 (`BATTERY`：平行線記号), 交流電圧源 (`AC_VOLTAGE`), パルス電圧源 (`PULSE_SOURCE`), 従属電圧源 (`DEP_VOLTAGE`)
+  - _電流源_: 独立電流源 (`CURRENT_SOURCE`：IEC横棒 / 矢印 / 二重丸慣習切替可), 従属電流源 (`DEP_CURRENT`)
+  - _接地・電源レール_: 接地 (`GND`), 信号接地 (`GND_SIGNAL`), シャーシ接地 (`GND_CHASSIS`), 電源レール (`VCC`)
+- **半導体**:
+  - _ダイオード_: ダイオード (`DIODE`), ツェナー (`ZENER_DIODE`), ショットキー (`SCHOTTKY_DIODE`), LED (`LED`), フォトダイオード (`PHOTODIODE`), 可変容量 (`VARACTOR_DIODE`), トンネル (`TUNNEL_DIODE`)
+  - _BJT / FET / サイリスタ_: NPN (`BJT_NPN`), PNP (`BJT_PNP`), NMOS (`MOSFET_N`), PMOS (`MOSFET_P`), Nch/Pch JFET (`JFET_N`, `JFET_P`), サイリスタ (`SCR`)
+- **オペアンプ・計器**:
+  - _増幅器_: オペアンプ (`OPAMP`：正三角形 / JIS C 0617 四角切替可), コンパレータ (`COMPARATOR`), バッファ増幅器 (`BUFFER_AMP`)
+  - _計測器_: 電圧計 (`VOLTMETER`), 電流計 (`AMMETER`), 抵抗計 (`OHMMETER`), 電力計 (`WATTMETER`), オシロスコープ (`OSCILLOSCOPE`)
+- **デジタル論理ゲート（オプション）**: `LOGIC_AND`, `LOGIC_OR`, `LOGIC_NOT`, `LOGIC_BUF`, `LOGIC_NAND`, `LOGIC_NOR`, `LOGIC_XOR`, `LOGIC_XNOR`
+- **制御・ブロック線図（オプション）**: 伝達関数ブロック (`CTRL_BLOCK`), 加え合わせ点 (`CTRL_SUM`：未接続端子自動非表示・白丸＋矢印＋外側± / ×内包切替), ゲイン (`CTRL_GAIN`), 積分器 (`CTRL_INTEGRATOR`), 飽和要素 (`CTRL_SATURATION`), 引き出し点 (`CTRL_BRANCH`)
 
-記号名（RefDes）・定数（Value）・テキスト注釈で以下の記法をサポートします（キャンバス・SVG・CircuiTikZ・Typst すべてに自動変換）：
+## 4. 数式・工学ラベル表記 & 8 近傍配置
+
+記号名（RefDes）・定数（Value）・テキスト注釈で以下の記法をサポートし、インスペクタの 3×3 コンパスピッカーから **8 近傍（上・右上・右・右下・下・左下・左・左上・自動・非表示）** に配置できます（キャンバス・SVG・CircuiTikZ・Typst すべてに自動変換）：
 
 - 下付き文字: `R_1`, `V_{DD}`, `V_{out}`, `I_D`
 - 上付き文字: `10^3`, `s^{-1}`
@@ -58,8 +74,8 @@ generated:
 
 ## 5. エクスポート仕様
 
-- **SVG**: 黒線（`#000000`）・高精細ベクタ出力。**背景透過（なし）** / **白背景（`#ffffff`）** を選択可能。余白・線幅・フォント・交差スタイル（直交 / ブリッジ）を設定可能。
-- **PNG**: 2x / 3x / 4x の高解像度ラスタ画像（白背景 / 透過背景対応）。
+- **SVG**: 黒線（`#000000`）・高精細ベクタ出力。**背景透過（なし）** / **白背景（`#ffffff`）** を選択可能。余白・線幅・フォント・交差スタイル（直交 / ブリッジ）に加え、**アスペクト比指定（自動フィット / 16:9 / 4:3 / 3:2 / 1:1 / 4:5 / 3:4 / カスタム）**・収め方（切り抜き / 余白追加）・プレビュー上での切り取りマスク可視化およびドラッグ位置調整に対応。
+- **PNG**: 2x / 3x / 4x の高解像度ラスタ画像（白背景 / 透過背景・選択アスペクト比対応）。
 - **LaTeX (`CircuiTikZ`)**: 選択中の規格（`european` / `american`）に合わせた `circuitikz` コードを生成（スニペット / `\documentclass{standalone}` 切替可）。
 - **Typst (`@preview/zap`)**: `@preview/zap` ベースの Typst 回路図コードを生成（スニペット / スタンドアロン切替可）。
 

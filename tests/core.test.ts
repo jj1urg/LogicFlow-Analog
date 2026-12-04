@@ -5,16 +5,23 @@ import {
   stepInertiaVelocity,
 } from '../src/canvas/hitTest';
 import {
+  CATEGORY_SUBCATEGORIES,
   COMPONENT_CATALOG,
   getComponentPins,
   getPinWorldPos,
   getPinWorldSide,
   GRID_SIZE,
   nextRefDes,
+  ORDERED_CATEGORIES,
 } from '../src/core/catalog';
 import { exportSheetToCircuiTikz } from '../src/core/exporters/circuitikz';
-import { exportSheetToSvg } from '../src/core/exporters/svg';
+import {
+  computeExportViewBox,
+  exportSheetToCropPreviewSvg,
+  exportSheetToSvg,
+} from '../src/core/exporters/svg';
 import { exportSheetToTypst } from '../src/core/exporters/typst';
+import { computeComponentLabels } from '../src/core/labelLayout';
 import { formatLabelForLatex, formatLabelForTypst, parseMathLabel } from '../src/core/mathLabel';
 import {
   dragWireSegment,
@@ -23,8 +30,8 @@ import {
   routeWire,
 } from '../src/core/routing';
 import { createSampleProject } from '../src/core/samples';
-import { buildSymbolPrimitives } from '../src/core/symbols';
-import { ComponentInstance, ComponentType, SheetDocument } from '../src/core/types';
+import { buildConnectedPinMap, buildSymbolPrimitives } from '../src/core/symbols';
+import { ComponentInstance, ComponentType, LabelPosition, SheetDocument } from '../src/core/types';
 
 describe('Component Catalog & Transformations', () => {
   it('aligns every catalog component pin to the 20px grid at default origin', () => {
@@ -83,6 +90,13 @@ describe('Component Catalog & Transformations', () => {
     expect(getPinWorldSide(rot90, rPins[0])).toBe('top');
   });
 
+  it('places annotation category first and maps every component to a valid subcategory', () => {
+    expect(ORDERED_CATEGORIES[0]).toBe('annotation');
+    for (const entry of Object.values(COMPONENT_CATALOG)) {
+      expect(CATEGORY_SUBCATEGORIES[entry.category]).toContain(entry.subcategory);
+    }
+  });
+
   it('auto-numbers RefDes sequentially without collisions', () => {
     const existing: ComponentInstance[] = [
       { id: '1', type: 'RESISTOR', x: 0, y: 0, rotation: 0, refDes: 'R_1', value: '', props: {} },
@@ -127,6 +141,136 @@ describe('Symbol Standards (IEC / IEEE / JIS-legacy)', () => {
     };
     expect(buildSymbolPrimitives(vdc, 'iec').some((p) => p.kind === 'circle')).toBe(true);
     expect(buildSymbolPrimitives(vdc, 'jis-legacy').some((p) => p.kind === 'circle')).toBe(false);
+    // Explicit parallel-line cell/battery style works even under IEC standard
+    const vdcCell: ComponentInstance = { ...vdc, props: { dcSourceStyle: 'cell' } };
+    expect(buildSymbolPrimitives(vdcCell, 'iec').some((p) => p.kind === 'circle')).toBe(false);
+    const bat: ComponentInstance = {
+      id: 'b1',
+      type: 'BATTERY',
+      x: 0,
+      y: 0,
+      rotation: 0,
+      refDes: 'E_1',
+      value: '9V',
+      props: { batteryStyle: 'multi' },
+    };
+    expect(
+      buildSymbolPrimitives(bat, 'iec').filter((p) => p.kind === 'line').length,
+    ).toBeGreaterThanOrEqual(7);
+  });
+
+  it('renders equilateral triangle Op-Amp by default and rectangular JIS/IEC Op-Amp on demand', () => {
+    const opamp: ComponentInstance = {
+      id: 'u1',
+      type: 'OPAMP',
+      x: 0,
+      y: 0,
+      rotation: 0,
+      refDes: 'U_1',
+      value: '',
+      props: { opampShape: 'triangle' },
+    };
+    const triPrims = buildSymbolPrimitives(opamp, 'iec');
+    const poly = triPrims.find((p) => p.kind === 'polyline' && p.close);
+    expect(poly).toBeDefined();
+    if (poly && poly.kind === 'polyline') {
+      const side = Math.hypot(
+        poly.points[2].x - poly.points[0].x,
+        poly.points[2].y - poly.points[0].y,
+      );
+      const height = poly.points[1].x - poly.points[0].x;
+      expect(Math.abs(height - (side * Math.sqrt(3)) / 2)).toBeLessThan(0.5);
+    }
+
+    const rectOpamp: ComponentInstance = { ...opamp, props: { opampShape: 'iec-rect' } };
+    const rectPrims = buildSymbolPrimitives(rectOpamp, 'iec');
+    expect(rectPrims.some((p) => p.kind === 'rect')).toBe(true);
+    expect(rectPrims.some((p) => p.kind === 'text' && p.text === '∞')).toBe(true);
+  });
+
+  it('hides unconnected leads on CTRL_SUM and supports plain arrow+outside-sign style', () => {
+    const proj = createSampleProject();
+    const ctrlSheet = proj.sheets['sheet_ctrl'];
+    const connected = buildConnectedPinMap(ctrlSheet);
+    const sumComp = ctrlSheet.components.find((c) => c.id === 'sum')!;
+    const sumPins = connected.get('sum')!;
+
+    expect(sumPins.has('left')).toBe(true);
+    expect(sumPins.has('right')).toBe(true);
+    expect(sumPins.has('bottom')).toBe(true);
+    expect(sumPins.has('top')).toBe(false);
+
+    const prims = buildSymbolPrimitives(sumComp, 'iec', sumPins);
+    // Top lead (0, -40) -> (0, -13) must NOT be drawn when top pin is disconnected
+    expect(prims.some((p) => p.kind === 'line' && p.x1 === 0 && p.y1 === -40)).toBe(false);
+    // Left and bottom leads ARE drawn along with outside + and - signs
+    expect(prims.some((p) => p.kind === 'line' && p.x1 === -40 && p.y1 === 0)).toBe(true);
+    expect(prims.some((p) => p.kind === 'line' && p.x1 === 0 && p.y1 === 40)).toBe(true);
+    expect(prims.some((p) => p.kind === 'text' && p.text === '+' && p.x < -13)).toBe(true);
+    expect(prims.some((p) => p.kind === 'text' && p.text === '-' && p.y > 13)).toBe(true);
+  });
+
+  it('supports VOLTAGE_ARROW with curved, straight, double styles and polarity marks', () => {
+    const va: ComponentInstance = {
+      id: 'va1',
+      type: 'VOLTAGE_ARROW',
+      x: 100,
+      y: 100,
+      rotation: 0,
+      refDes: 'V_1',
+      value: '',
+      props: { arrowStyle: 'curved', arrowLength: 80, voltageArrowPolarity: true },
+    };
+    const curved = buildSymbolPrimitives(va, 'iec');
+    expect(curved.some((p) => p.kind === 'path')).toBe(true);
+    expect(curved.some((p) => p.kind === 'text' && p.text === '+')).toBe(true);
+    expect(curved.some((p) => p.kind === 'text' && p.text === '−')).toBe(true);
+
+    const dbl = buildSymbolPrimitives({ ...va, props: { arrowStyle: 'double' } }, 'iec');
+    expect(dbl.filter((p) => p.kind === 'polyline' && p.close).length).toBe(2);
+  });
+});
+
+describe('8-Neighbor Label Layout', () => {
+  it('places labels in all 8 compass directions around a component', () => {
+    const base: ComponentInstance = {
+      id: 'r1',
+      type: 'RESISTOR',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: 'R_1',
+      value: '10k\\Omega',
+      props: { showRefDes: true, showValue: false },
+    };
+    const dirs: Exclude<LabelPosition, 'auto' | 'hidden'>[] = [
+      'top',
+      'top-right',
+      'right',
+      'bottom-right',
+      'bottom',
+      'bottom-left',
+      'left',
+      'top-left',
+    ];
+    for (const dir of dirs) {
+      const placed = computeComponentLabels({
+        ...base,
+        props: { ...base.props, labelPosition: dir },
+      });
+      expect(placed.length).toBe(1);
+      const p = placed[0];
+      if (dir.includes('top')) expect(p.y).toBeLessThan(200);
+      if (dir.includes('bottom')) expect(p.y).toBeGreaterThan(200);
+      if (dir.includes('left')) {
+        expect(p.x).toBeLessThan(200);
+        expect(p.align).toBe('right');
+      }
+      if (dir.includes('right')) {
+        expect(p.x).toBeGreaterThan(200);
+        expect(p.align).toBe('left');
+      }
+    }
   });
 });
 
@@ -234,6 +378,39 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
     const transSvg = exportSheetToSvg(sheet, { transparentBackground: true, standard: 'ieee' });
     expect(transSvg).toContain('<svg ');
     expect(transSvg).not.toContain('fill="#ffffff"');
+  });
+
+  it('computes auto-fit, contain, and crop aspect ratios accurately with preview mask', () => {
+    const proj = createSampleProject();
+    const sheet = proj.sheets['sheet_inv_amp'];
+
+    const autoFrame = computeExportViewBox(sheet, { aspectRatio: 'auto' });
+    expect(autoFrame.clipped).toBe(false);
+    expect(autoFrame.exportBox).toEqual(autoFrame.contentBox);
+
+    const containSquare = computeExportViewBox(sheet, {
+      aspectRatio: '1:1',
+      aspectFitMode: 'contain',
+    });
+    expect(containSquare.clipped).toBe(false);
+    expect(Math.abs(containSquare.exportBox.width - containSquare.exportBox.height)).toBeLessThan(
+      0.5,
+    );
+
+    const cropSquare = computeExportViewBox(sheet, {
+      aspectRatio: '1:1',
+      aspectFitMode: 'crop',
+    });
+    expect(cropSquare.clipped).toBe(true);
+    expect(Math.abs(cropSquare.exportBox.width - cropSquare.exportBox.height)).toBeLessThan(0.5);
+
+    const preview = exportSheetToCropPreviewSvg(sheet, {
+      aspectRatio: '1:1',
+      aspectFitMode: 'crop',
+    });
+    expect(preview.framing.clipped).toBe(true);
+    expect(preview.svg).toContain('id="export-frame-overlay"');
+    expect(preview.svg).toContain('fill-rule="evenodd"');
   });
 
   it('exports compilable CircuiTikZ and Typst zap code for all sample sheets', () => {
