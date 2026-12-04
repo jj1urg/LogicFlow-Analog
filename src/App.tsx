@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, Layers, PanelLeft, PanelRight, Plus } from 'lucide-react';
-import { Viewport } from './canvas/hitTest';
+import { hitTestComponent, screenToWorld, Viewport } from './canvas/hitTest';
 import { renderComponentDragPreview } from './canvas/renderer';
 import { ComponentPalette, DragComponentPayload } from './components/ComponentPalette';
 import { ContextMenu, ContextMenuState } from './components/ContextMenu';
@@ -12,19 +12,27 @@ import { COMPONENT_CATALOG, GRID_SIZE, snapToGrid } from './core/catalog';
 import { CanvasTheme, ComponentInstance, ComponentType, SymbolStandard, Wire } from './core/types';
 import { useSchematicStore } from './store/useSchematicStore';
 
-const LEFT_MIN_W = 248;
-const RIGHT_MIN_W = 272;
-const SIDEBAR_MAX_W = 520;
+const LEFT_SIDEBAR_MIN_W = 248;
+const RIGHT_SIDEBAR_MIN_W = 272;
+const SIDEBAR_MAX_W = 560;
 const LEFT_W_KEY = 'logicflow-analog:leftSidebarW';
 const RIGHT_W_KEY = 'logicflow-analog:rightSidebarW';
+const TOUCH_UI_QUERY = '(max-width: 900px), (pointer: coarse), (max-height: 520px)';
 
-function loadWidth(key: string, minW: number): number {
+function getSidebarMaxWidth(minW: number): number {
+  if (typeof window === 'undefined') return SIDEBAR_MAX_W;
+  return Math.max(minW, Math.min(SIDEBAR_MAX_W, Math.round(window.innerWidth * 0.42)));
+}
+
+function loadSidebarWidth(key: string, minW: number): number {
   if (typeof window === 'undefined') return minW;
   try {
     const n = Number(localStorage.getItem(key));
-    if (Number.isFinite(n) && n >= minW) return Math.min(SIDEBAR_MAX_W, Math.round(n));
+    if (Number.isFinite(n) && n >= minW) {
+      return Math.min(getSidebarMaxWidth(minW), Math.round(n));
+    }
   } catch {
-    // ignore
+    // ignore storage errors
   }
   return minW;
 }
@@ -68,7 +76,7 @@ const DragOverlay: React.FC<{
         height: size.cssHeight,
         pointerEvents: 'none',
         zIndex: 999,
-        filter: 'drop-shadow(0 6px 16px rgba(0,0,0,0.45))',
+        filter: 'drop-shadow(0 8px 20px rgba(0,0,0,0.55))',
       }}
     />
   );
@@ -79,6 +87,7 @@ export const App: React.FC = () => {
   const { project, activeSheet, selectedComponentIds, selectedWireIds } = store;
 
   const viewportRef = useRef<Viewport>({ x: 60, y: 40, zoom: 1.15 });
+  const canvasHostRef = useRef<HTMLDivElement>(null);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -86,60 +95,187 @@ export const App: React.FC = () => {
 
   const [draggingComp, setDraggingComp] = useState<DragComponentPayload | null>(null);
   const [dragCursor, setDragCursor] = useState<{ x: number; y: number } | null>(null);
+  const [dragOverCanvas, setDragOverCanvas] = useState(false);
   const quickPlaceCountRef = useRef(0);
 
-  const [leftOpen, setLeftOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 900 : true,
+  // 3-axis responsive detection: phones (portrait/landscape), tablets (pointer: coarse), or narrow/short viewports
+  const [isTouchUi, setIsTouchUi] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(TOUCH_UI_QUERY).matches : false,
   );
-  const [rightOpen, setRightOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 900 : true,
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? !window.matchMedia(TOUCH_UI_QUERY).matches : true,
   );
-  const [leftW, setLeftW] = useState(() => loadWidth(LEFT_W_KEY, LEFT_MIN_W));
-  const [rightW, setRightW] = useState(() => loadWidth(RIGHT_W_KEY, RIGHT_MIN_W));
-  const [resizingSide, setResizingSide] = useState<'left' | 'right' | null>(null);
-  const resizeRef = useRef<{ side: 'left' | 'right'; startX: number; startW: number } | null>(null);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? !window.matchMedia(TOUCH_UI_QUERY).matches : true,
+  );
+  const [leftSidebarWidth, setLeftSidebarWidth] = useState(() =>
+    loadSidebarWidth(LEFT_W_KEY, LEFT_SIDEBAR_MIN_W),
+  );
+  const [rightSidebarWidth, setRightSidebarWidth] = useState(() =>
+    loadSidebarWidth(RIGHT_W_KEY, RIGHT_SIDEBAR_MIN_W),
+  );
+  const [resizingSidebar, setResizingSidebar] = useState<'left' | 'right' | null>(null);
+  const sidebarResizeRef = useRef<{
+    side: 'left' | 'right';
+    startX: number;
+    startWidth: number;
+  } | null>(null);
 
+  // Persist desktop sidebar widths when not actively dragging
   useEffect(() => {
-    if (resizingSide) return;
+    if (resizingSidebar) return;
     try {
-      localStorage.setItem(LEFT_W_KEY, String(leftW));
-      localStorage.setItem(RIGHT_W_KEY, String(rightW));
+      localStorage.setItem(LEFT_W_KEY, String(leftSidebarWidth));
+      localStorage.setItem(RIGHT_W_KEY, String(rightSidebarWidth));
     } catch {
-      // ignore
+      // ignore storage errors
     }
-  }, [leftW, rightW, resizingSide]);
+  }, [leftSidebarWidth, rightSidebarWidth, resizingSidebar]);
+
+  // Clamp desktop sidebar widths if browser window shrinks
+  useEffect(() => {
+    const onResize = () => {
+      const leftMax = getSidebarMaxWidth(LEFT_SIDEBAR_MIN_W);
+      const rightMax = getSidebarMaxWidth(RIGHT_SIDEBAR_MIN_W);
+      setLeftSidebarWidth((w) => Math.max(LEFT_SIDEBAR_MIN_W, Math.min(leftMax, w)));
+      setRightSidebarWidth((w) => Math.max(RIGHT_SIDEBAR_MIN_W, Math.min(rightMax, w)));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Dynamically switch between desktop docked sidebars and touch overlay drawers
+  useEffect(() => {
+    const touchMq = window.matchMedia(TOUCH_UI_QUERY);
+    const onTouchChange = (e: MediaQueryListEvent) => {
+      setIsTouchUi(e.matches);
+      if (e.matches) {
+        setLeftSidebarOpen(false);
+        setRightSidebarOpen(false);
+      } else {
+        setLeftSidebarOpen(true);
+        setRightSidebarOpen(true);
+      }
+    };
+    touchMq.addEventListener('change', onTouchChange);
+    return () => touchMq.removeEventListener('change', onTouchChange);
+  }, []);
+
+  const toggleLeftSidebar = useCallback(() => {
+    setLeftSidebarOpen((open) => {
+      const next = !open;
+      if (next && isTouchUi) setRightSidebarOpen(false);
+      return next;
+    });
+  }, [isTouchUi]);
+
+  const toggleRightSidebar = useCallback(() => {
+    setRightSidebarOpen((open) => {
+      const next = !open;
+      if (next && isTouchUi) setLeftSidebarOpen(false);
+      return next;
+    });
+  }, [isTouchUi]);
+
+  const startSidebarResize = useCallback(
+    (side: 'left' | 'right', e: React.MouseEvent) => {
+      if (isTouchUi) return;
+      e.preventDefault();
+      sidebarResizeRef.current = {
+        side,
+        startX: e.clientX,
+        startWidth: side === 'left' ? leftSidebarWidth : rightSidebarWidth,
+      };
+      setResizingSidebar(side);
+    },
+    [isTouchUi, leftSidebarWidth, rightSidebarWidth],
+  );
+
+  const resetSidebarWidth = useCallback((side: 'left' | 'right') => {
+    if (side === 'left') setLeftSidebarWidth(LEFT_SIDEBAR_MIN_W);
+    else setRightSidebarWidth(RIGHT_SIDEBAR_MIN_W);
+  }, []);
 
   useEffect(() => {
-    if (!resizingSide) return;
+    if (!resizingSidebar) return;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
     const onMove = (e: MouseEvent) => {
-      const r = resizeRef.current;
-      if (!r) return;
-      const minW = r.side === 'left' ? LEFT_MIN_W : RIGHT_MIN_W;
-      const delta = r.side === 'left' ? e.clientX - r.startX : r.startX - e.clientX;
-      const next = Math.max(minW, Math.min(SIDEBAR_MAX_W, Math.round(r.startW + delta)));
-      if (r.side === 'left') setLeftW(next);
-      else setRightW(next);
+      const drag = sidebarResizeRef.current;
+      if (!drag) return;
+      const minW = drag.side === 'left' ? LEFT_SIDEBAR_MIN_W : RIGHT_SIDEBAR_MIN_W;
+      const maxW = getSidebarMaxWidth(minW);
+      const delta = drag.side === 'left' ? e.clientX - drag.startX : drag.startX - e.clientX;
+      const next = Math.max(minW, Math.min(maxW, Math.round(drag.startWidth + delta)));
+      if (drag.side === 'left') setLeftSidebarWidth(next);
+      else setRightSidebarWidth(next);
     };
+
     const onUp = () => {
-      resizeRef.current = null;
-      setResizingSide(null);
+      sidebarResizeRef.current = null;
+      setResizingSidebar(null);
     };
+
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+    window.addEventListener('blur', onUp);
     return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('blur', onUp);
     };
-  }, [resizingSide]);
+  }, [resizingSidebar]);
+
+  const handleEndDrag = useCallback(() => {
+    setDraggingComp(null);
+    setDragCursor(null);
+    setDragOverCanvas(false);
+  }, []);
+
+  const handleTouchDropComponent = useCallback(
+    (payload: DragComponentPayload, clientX: number, clientY: number) => {
+      if (!activeSheet) return;
+      const host = canvasHostRef.current;
+      if (!host) return;
+      const rect = host.getBoundingClientRect();
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return;
+      }
+      const worldPt = screenToWorld(
+        { x: clientX - rect.left, y: clientY - rect.top },
+        viewportRef.current,
+      );
+      const hit = hitTestComponent(worldPt, activeSheet);
+      if (hit && hit.type !== payload.type) {
+        store.replaceComponent(hit.id, payload.type);
+      } else {
+        store.addComponentAt(payload.type, worldPt.x, worldPt.y);
+      }
+    },
+    [activeSheet, store],
+  );
 
   const handleQuickAdd = useCallback(
     (type: ComponentType) => {
       if (!activeSheet) return;
       const vp = viewportRef.current;
+      const host = canvasHostRef.current;
+      const cx = host ? host.clientWidth / 2 : 360;
+      const cy = host ? host.clientHeight / 2 : 240;
       const step = (quickPlaceCountRef.current++ % 6) * GRID_SIZE;
-      const centerWorldX = (360 - vp.x) / vp.zoom + step;
-      const centerWorldY = (240 - vp.y) / vp.zoom + step;
-      store.addComponentAt(type, snapToGrid(centerWorldX), snapToGrid(centerWorldY));
+      const worldX = (cx - vp.x) / vp.zoom + step;
+      const worldY = (cy - vp.y) / vp.zoom + step;
+      store.addComponentAt(type, snapToGrid(worldX), snapToGrid(worldY));
     },
     [activeSheet, store],
   );
@@ -234,7 +370,7 @@ export const App: React.FC = () => {
   }, [activeSheet, handleQuickEditWireLabel, project.settings.routeMode, selectedWireIds, store]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isTouchUi ? 'touch-ui' : ''}`}>
       <TopBar
         project={project}
         canUndo={store.canUndo}
@@ -269,64 +405,85 @@ export const App: React.FC = () => {
         onLoadSamples={store.loadSamples}
       />
 
-      <div className="workspace-body">
-        {/* Left Palette */}
+      <main className="workspace-main">
+        {isTouchUi && (leftSidebarOpen || rightSidebarOpen) && (
+          <div
+            className="mobile-drawer-backdrop"
+            onClick={() => {
+              setLeftSidebarOpen(false);
+              setRightSidebarOpen(false);
+            }}
+          />
+        )}
+
+        {/* Left Palette Slot */}
         <div
-          className={`sidebar-slot left ${leftOpen ? 'open' : 'closed'}`}
-          style={{ width: leftOpen ? leftW : 0 }}
+          className={`sidebar-slot sidebar-left ${leftSidebarOpen ? 'open' : 'closed'} ${
+            resizingSidebar === 'left' ? 'is-resizing' : ''
+          }`}
+          style={{ '--left-sidebar-w': `${leftSidebarWidth}px` } as React.CSSProperties}
         >
-          <div className="sidebar-inner" style={{ width: leftW }}>
-            <ComponentPalette
-              standard={project.settings.standard}
-              onCloseSidebar={() => setLeftOpen(false)}
-              onQuickAdd={handleQuickAdd}
-              onDragStartComponent={(payload, x, y) => {
-                setDraggingComp(payload);
-                setDragCursor({ x, y });
-              }}
-              onDragMoveComponent={(x, y) => setDragCursor({ x, y })}
-              onDragEndComponent={() => {
-                setDraggingComp(null);
-                setDragCursor(null);
-              }}
-            />
-          </div>
-          {leftOpen && (
-            <div
-              className="sidebar-resizer"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                resizeRef.current = { side: 'left', startX: e.clientX, startW: leftW };
-                setResizingSide('left');
-              }}
-              onDoubleClick={() => setLeftW(LEFT_MIN_W)}
-              title="ドラッグで幅調整 / ダブルクリックでリセット"
-            />
-          )}
+          <ComponentPalette
+            standard={project.settings.standard}
+            isMobile={isTouchUi}
+            hasActiveCanvas={Boolean(activeSheet)}
+            onCloseSidebar={() => setLeftSidebarOpen(false)}
+            onQuickAdd={handleQuickAdd}
+            onDragStartComponent={(payload, x, y) => {
+              setDraggingComp(payload);
+              setDragCursor({ x, y });
+              setDragOverCanvas(false);
+              // On touch/tablet UI, dragging a component out auto-closes the drawer!
+              if (isTouchUi) setLeftSidebarOpen(false);
+            }}
+            onDragMoveComponent={(x, y) => setDragCursor({ x, y })}
+            onTouchDropComponent={handleTouchDropComponent}
+            onDragEndComponent={handleEndDrag}
+          />
         </div>
 
-        {/* Center Canvas */}
-        <main className="center-stage">
-          {!leftOpen && (
-            <button
-              className="floating-sidebar-btn left"
-              onClick={() => setLeftOpen(true)}
-              title="回路素子ライブラリを開く"
-            >
-              <PanelLeft size={15} />
-              <span>素子</span>
-            </button>
-          )}
-          {!rightOpen && (
-            <button
-              className="floating-sidebar-btn right"
-              onClick={() => setRightOpen(true)}
-              title="プロパティを開く"
-            >
-              <span>プロパティ</span>
-              <PanelRight size={15} />
-            </button>
-          )}
+        {/* Desktop Left Resize Handle */}
+        {!isTouchUi && leftSidebarOpen && (
+          <div
+            className={`sidebar-resize-handle sidebar-resize-left ${
+              resizingSidebar === 'left' ? 'active' : ''
+            }`}
+            onMouseDown={(e) => startSidebarResize('left', e)}
+            onDoubleClick={() => resetSidebarWidth('left')}
+            title="ドラッグでパーツパレット幅を変更（ダブルクリックで最小幅に戻す）"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="パーツパレットの幅を変更"
+          />
+        )}
+
+        {/* Center Canvas Stage */}
+        <div ref={canvasHostRef} className="workspace-canvas-col">
+          <button
+            className={`icon-btn canvas-floating-toggle canvas-floating-left ${
+              leftSidebarOpen ? 'is-hidden' : 'is-visible'
+            }`}
+            onClick={toggleLeftSidebar}
+            title="左パーツパレットを表示"
+            aria-label="回路素子を開く"
+            tabIndex={leftSidebarOpen ? -1 : 0}
+          >
+            <PanelLeft size={15} />
+            <span>回路素子を開く</span>
+          </button>
+
+          <button
+            className={`icon-btn canvas-floating-toggle canvas-floating-right ${
+              rightSidebarOpen ? 'is-hidden' : 'is-visible'
+            }`}
+            onClick={toggleRightSidebar}
+            title="右インスペクタを表示"
+            aria-label="インスペクタを開く"
+            tabIndex={rightSidebarOpen ? -1 : 0}
+          >
+            <span>インスペクタを開く</span>
+            <PanelRight size={15} />
+          </button>
 
           {activeSheet ? (
             <SchematicCanvas
@@ -349,10 +506,8 @@ export const App: React.FC = () => {
               onChangeInputMode={(inputMode) => store.updateSettings({ inputMode })}
               draggingComponent={draggingComp}
               dragCursor={dragCursor}
-              onDropComplete={() => {
-                setDraggingComp(null);
-                setDragCursor(null);
-              }}
+              onDragOverCanvasChange={setDragOverCanvas}
+              onDropComplete={handleEndDrag}
               viewportRef={viewportRef}
               fitTrigger={fitTrigger}
             />
@@ -373,52 +528,55 @@ export const App: React.FC = () => {
               </div>
             </div>
           )}
-        </main>
-
-        {/* Right Inspector */}
-        <div
-          className={`sidebar-slot right ${rightOpen ? 'open' : 'closed'}`}
-          style={{ width: rightOpen ? rightW : 0 }}
-        >
-          {rightOpen && (
-            <div
-              className="sidebar-resizer"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                resizeRef.current = { side: 'right', startX: e.clientX, startW: rightW };
-                setResizingSide('right');
-              }}
-              onDoubleClick={() => setRightW(RIGHT_MIN_W)}
-              title="ドラッグで幅調整 / ダブルクリックでリセット"
-            />
-          )}
-          <div className="sidebar-inner" style={{ width: rightW }}>
-            <InspectorPanel
-              project={project}
-              sheet={activeSheet}
-              selectedComponentIds={selectedComponentIds}
-              selectedWireIds={selectedWireIds}
-              onCloseSidebar={() => setRightOpen(false)}
-              onUpdateComponent={store.updateComponent}
-              onReplaceComponent={store.replaceComponent}
-              onRotateSelected={() => store.rotateSelected()}
-              onFlipSelected={(axis) => store.flipSelected(axis)}
-              onUpdateWire={store.updateWire}
-              onRerouteWire={store.rerouteWire}
-              onDeleteSelection={(keepWires) =>
-                store.deleteSelection(undefined, undefined, keepWires)
-              }
-              onRenameSheet={store.renameSheet}
-              onToggleShowPinDots={() =>
-                store.updateSettings({ showPinDots: !project.settings.showPinDots })
-              }
-            />
-          </div>
         </div>
-      </div>
 
-      {/* Drag symbol ghost overlay */}
-      {draggingComp && dragCursor && (
+        {/* Desktop Right Resize Handle */}
+        {!isTouchUi && rightSidebarOpen && (
+          <div
+            className={`sidebar-resize-handle sidebar-resize-right ${
+              resizingSidebar === 'right' ? 'active' : ''
+            }`}
+            onMouseDown={(e) => startSidebarResize('right', e)}
+            onDoubleClick={() => resetSidebarWidth('right')}
+            title="ドラッグでインスペクタ幅を変更（ダブルクリックで最小幅に戻す）"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="インスペクタの幅を変更"
+          />
+        )}
+
+        {/* Right Inspector Slot */}
+        <div
+          className={`sidebar-slot sidebar-right ${rightSidebarOpen ? 'open' : 'closed'} ${
+            resizingSidebar === 'right' ? 'is-resizing' : ''
+          }`}
+          style={{ '--right-sidebar-w': `${rightSidebarWidth}px` } as React.CSSProperties}
+        >
+          <InspectorPanel
+            project={project}
+            sheet={activeSheet}
+            selectedComponentIds={selectedComponentIds}
+            selectedWireIds={selectedWireIds}
+            onCloseSidebar={() => setRightSidebarOpen(false)}
+            onUpdateComponent={store.updateComponent}
+            onReplaceComponent={store.replaceComponent}
+            onRotateSelected={() => store.rotateSelected()}
+            onFlipSelected={(axis) => store.flipSelected(axis)}
+            onUpdateWire={store.updateWire}
+            onRerouteWire={store.rerouteWire}
+            onDeleteSelection={(keepWires) =>
+              store.deleteSelection(undefined, undefined, keepWires)
+            }
+            onRenameSheet={store.renameSheet}
+            onToggleShowPinDots={() =>
+              store.updateSettings({ showPinDots: !project.settings.showPinDots })
+            }
+          />
+        </div>
+      </main>
+
+      {/* Drag symbol ghost overlay (shown while dragging outside canvas before canvas ghost takes over) */}
+      {draggingComp && dragCursor && !dragOverCanvas && (
         <DragOverlay
           payload={draggingComp}
           clientX={dragCursor.x}

@@ -85,11 +85,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </span>
         {onCloseSidebar && (
           <button
-            className="icon-btn compact"
+            className="icon-btn panel-close-btn"
             onClick={onCloseSidebar}
-            title="インスペクタを閉じる"
+            title="右インスペクタを隠す"
+            aria-label="右インスペクタを隠す"
           >
-            <PanelRight size={14} />
+            <PanelRight size={15} />
           </button>
         )}
       </div>

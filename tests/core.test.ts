@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeTouchPanVelocity,
+  computeWheelPanVelocity,
+  stepInertiaVelocity,
+} from '../src/canvas/hitTest';
+import {
   COMPONENT_CATALOG,
   getComponentPins,
   getPinWorldPos,
@@ -242,5 +247,35 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
       expect(typ).toContain('#import "@preview/zap:0.4.0"');
       expect(typ).toContain('variant: "ieee"');
     }
+  });
+});
+
+describe('Touch & Trackpad Inertia Kinematics', () => {
+  it('computes touch throw velocity and decays smoothly via exponential inertia', () => {
+    const vel = computeTouchPanVelocity(
+      [
+        { x: 100, y: 100, t: 0 },
+        { x: 130, y: 110, t: 20 },
+        { x: 170, y: 120, t: 40 },
+      ],
+      45,
+    );
+    expect(vel.x).toBeGreaterThan(1.0);
+    const step = stepInertiaVelocity(vel.x, vel.y, 16);
+    expect(step.dx).toBeGreaterThan(0);
+    expect(step.vx).toBeLessThan(vel.x);
+    expect(step.active).toBe(true);
+  });
+
+  it('returns zero inertia velocity when native OS momentum already decayed near zero', () => {
+    const vel = computeWheelPanVelocity(
+      [
+        { dx: 15, dy: 0, t: 0 },
+        { dx: 8, dy: 0, t: 16 },
+        { dx: 1, dy: 0, t: 32 },
+      ],
+      35,
+    );
+    expect(vel).toEqual({ x: 0, y: 0 });
   });
 });

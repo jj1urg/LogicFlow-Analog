@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, PanelLeft, Search } from 'lucide-react';
 import { CATEGORY_LABELS, COMPONENT_CATALOG, ORDERED_CATEGORIES } from '../core/catalog';
 import { buildPaletteIconSvg } from '../core/exporters/svg';
@@ -10,10 +10,13 @@ export interface DragComponentPayload {
 
 interface ComponentPaletteProps {
   standard: SymbolStandard;
+  isMobile?: boolean;
+  hasActiveCanvas?: boolean;
   onCloseSidebar?: () => void;
   onQuickAdd: (type: ComponentType) => void;
   onDragStartComponent: (payload: DragComponentPayload, clientX: number, clientY: number) => void;
   onDragMoveComponent: (clientX: number, clientY: number) => void;
+  onTouchDropComponent?: (payload: DragComponentPayload, clientX: number, clientY: number) => void;
   onDragEndComponent: () => void;
 }
 
@@ -29,14 +32,18 @@ function getTransparentDragImg(): HTMLCanvasElement {
 
 export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
   standard,
+  isMobile = false,
+  hasActiveCanvas = true,
   onCloseSidebar,
   onQuickAdd,
   onDragStartComponent,
   onDragMoveComponent,
+  onTouchDropComponent,
   onDragEndComponent,
 }) => {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const suppressClickRef = useRef(false);
 
   const q = query.trim().toLowerCase();
 
@@ -63,13 +70,126 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
     return m;
   }, [standard]);
 
+  /**
+   * Mobile / tablet touch drag-and-drop:
+   * - Swiping rightward out of the catalog (or holding 260ms) initiates a live drag,
+   *   auto-closing the drawer so the user can drop directly onto the canvas.
+   * - Normal vertical scrolling or quick tapping keeps the drawer open for consecutive placement.
+   */
+  const handleTouchStartItem = (e: React.TouchEvent, type: ComponentType) => {
+    if (!hasActiveCanvas || e.touches.length !== 1) return;
+    const t0 = e.touches[0];
+    const startX = t0.clientX;
+    const startY = t0.clientY;
+    const payload: DragComponentPayload = { type };
+    let dragging = false;
+    let cancelled = false;
+    let lastX = startX;
+    let lastY = startY;
+
+    const blockContextMenu = (ev: MouseEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+
+    const holdTimer = window.setTimeout(() => {
+      if (!cancelled && !dragging) {
+        dragging = true;
+        suppressClickRef.current = true;
+        onDragStartComponent(payload, lastX, lastY);
+        try {
+          navigator.vibrate?.(14);
+        } catch {
+          // ignore unsupported vibrate
+        }
+      }
+    }, 260);
+
+    const onMove = (ev: TouchEvent) => {
+      if (ev.touches.length !== 1) return;
+      const t = ev.touches[0];
+      lastX = t.clientX;
+      lastY = t.clientY;
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (!dragging) {
+        if (dx > 14 && dx > Math.abs(dy) * 1.15) {
+          window.clearTimeout(holdTimer);
+          dragging = true;
+          suppressClickRef.current = true;
+          onDragStartComponent(payload, t.clientX, t.clientY);
+          ev.preventDefault();
+        } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+          cancelled = true;
+          window.clearTimeout(holdTimer);
+        }
+        return;
+      }
+
+      ev.preventDefault();
+      onDragMoveComponent(t.clientX, t.clientY);
+    };
+
+    const cleanup = (keepContextBlockBriefly = false) => {
+      window.clearTimeout(holdTimer);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onCancel);
+      if (keepContextBlockBriefly) {
+        window.setTimeout(() => {
+          window.removeEventListener('contextmenu', blockContextMenu, true);
+        }, 450);
+      } else {
+        window.removeEventListener('contextmenu', blockContextMenu, true);
+      }
+    };
+
+    const onEnd = (ev: TouchEvent) => {
+      cleanup(dragging);
+      if (dragging) {
+        const endTouch = ev.changedTouches[0];
+        const fx = endTouch ? endTouch.clientX : lastX;
+        const fy = endTouch ? endTouch.clientY : lastY;
+        onTouchDropComponent?.(payload, fx, fy);
+        onDragEndComponent();
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 80);
+      }
+    };
+
+    const onCancel = () => {
+      cleanup(dragging);
+      if (dragging) {
+        onDragEndComponent();
+        suppressClickRef.current = false;
+      }
+    };
+
+    window.addEventListener('contextmenu', blockContextMenu, true);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onCancel);
+  };
+
   return (
     <aside className="palette-panel">
       <div className="panel-header">
-        <span className="panel-title">回路素子ライブラリ</span>
+        <div className="panel-title-stack">
+          <span className="panel-title">回路素子</span>
+          <span className="panel-hint">
+            {isMobile ? '右ドラッグ or タップ配置' : 'ドラッグ or クリック配置'}
+          </span>
+        </div>
         {onCloseSidebar && (
-          <button className="icon-btn compact" onClick={onCloseSidebar} title="パレットを閉じる">
-            <PanelLeft size={14} />
+          <button
+            className="icon-btn panel-close-btn"
+            onClick={onCloseSidebar}
+            title="左パーツパレットを隠す"
+            aria-label="左パーツパレットを隠す"
+          >
+            <PanelLeft size={15} />
           </button>
         )}
       </div>
@@ -103,11 +223,19 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
                     <div
                       key={item.type}
                       className="palette-item"
-                      draggable
-                      onClick={() => onQuickAdd(item.type)}
+                      draggable={hasActiveCanvas}
+                      onClick={() => {
+                        if (suppressClickRef.current) return;
+                        onQuickAdd(item.type);
+                      }}
+                      onTouchStart={(e) => handleTouchStartItem(e, item.type)}
                       onDragStart={(e) => {
+                        if (!hasActiveCanvas) {
+                          e.preventDefault();
+                          return;
+                        }
                         e.dataTransfer.setData('application/x-logicflow-analog', item.type);
-                        e.dataTransfer.effectAllowed = 'copy';
+                        e.dataTransfer.effectAllowed = 'copyMove';
                         e.dataTransfer.setDragImage(getTransparentDragImg(), 0, 0);
                         onDragStartComponent({ type: item.type }, e.clientX, e.clientY);
                       }}
