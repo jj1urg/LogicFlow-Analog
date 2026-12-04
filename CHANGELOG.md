@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-12-04 — v0.3-r0.2 OGP プレビュー画像 (`og-image.png`) 作成・OGP メタタグおよび配信ヘッダ整備
+
+### 実施内容
+
+- **LogicFlow と統一感のある OGP プレビュー画像を作成** (`public/og-image.png`):
+  - 1200×630 の 24-bit RGB sRGB PNG（透過なし）として、左側に `LogicFlow Analog` ブランドロゴ・タグライン・出力フォーマット 4 ピル（`SVG` / `PNG` / `LaTeX` / `Typst`）、右側に紙面モードの IEC/JIS 正三角形オペアンプ反転増幅回路（シャープ 90° 配線・数式ラベル・ゲイン式注釈）と `CircuiTikZ` コードプレビューを配置した画像を生成しました。
+- **OGP / Twitter Card メタタグおよび配信ヘッダ整備** (`index.html`, `public/_headers`):
+  - `index.html` に公開ドメイン `https://logicflow-analog.arrow-xt.com/` 向けの Open Graph (`og:url`, `og:image`, `og:image:secure_url`, `og:image:type`, `og:image:width/height/alt`) および Twitter / X Card (`summary_large_image`) を追加しました。
+  - Cloudflare Workers Assets 向けに `public/_headers` を配置し、`/og-image.png`・`/favicon.svg`・`/manifest.webmanifest` の `Content-Type` / `Cache-Control` / `Access-Control-Allow-Origin` を設定しました。
+
 ## 2026-12-04 — v0.3-r0.1 `LogicFlow-Suite.code-workspace` 運用向けにワークスペース連携ルールを `AGENTS.md` へ追記
 
 ### 実施内容
