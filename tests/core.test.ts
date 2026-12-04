@@ -200,7 +200,7 @@ describe('Symbol Standards (IEC / IEEE / JIS-legacy)', () => {
     expect(rectPrims.some((p) => p.kind === 'text' && p.text === '∞')).toBe(true);
   });
 
-  it('hides unconnected leads on CTRL_SUM and supports plain arrow+outside-sign style', () => {
+  it('hides unconnected leads on CTRL_SUM and supports compact circle, crisp vector +/- signs, and shaded negative-quadrant style', () => {
     const proj = createSampleProject();
     const ctrlSheet = proj.sheets['sheet_ctrl'];
     const connected = buildConnectedPinMap(ctrlSheet);
@@ -213,13 +213,32 @@ describe('Symbol Standards (IEC / IEEE / JIS-legacy)', () => {
     expect(sumPins.has('top')).toBe(false);
 
     const prims = buildSymbolPrimitives(sumComp, 'iec', sumPins);
-    // Top lead (0, -40) -> (0, -13) must NOT be drawn when top pin is disconnected
+    // Compact circle (r = 9.5)
+    const circle = prims.find((p) => p.kind === 'circle');
+    expect(circle && circle.kind === 'circle' ? circle.r : 0).toBeLessThanOrEqual(10);
+    // Top lead (0, -40) must NOT be drawn when top pin is disconnected
     expect(prims.some((p) => p.kind === 'line' && p.x1 === 0 && p.y1 === -40)).toBe(false);
-    // Left and bottom leads ARE drawn along with outside + and - signs
+    // Left and bottom leads ARE drawn along with crisp vector '+' (2 crossing lines) and '−' (full-width bar)
     expect(prims.some((p) => p.kind === 'line' && p.x1 === -40 && p.y1 === 0)).toBe(true);
     expect(prims.some((p) => p.kind === 'line' && p.x1 === 0 && p.y1 === 40)).toBe(true);
-    expect(prims.some((p) => p.kind === 'text' && p.text === '+' && p.x < -13)).toBe(true);
-    expect(prims.some((p) => p.kind === 'text' && p.text === '-' && p.y > 13)).toBe(true);
+    expect(
+      prims.some(
+        (p) => p.kind === 'line' && p.y1 === p.y2 && p.x2 - p.x1 >= 8 && p.x1 < -12 && p.y1 < -5,
+      ),
+    ).toBe(true);
+    expect(
+      prims.some(
+        (p) => p.kind === 'line' && p.y1 === p.y2 && p.x2 - p.x1 >= 8 && p.x1 > 4 && p.y1 > 12,
+      ),
+    ).toBe(true);
+
+    // Shaded negative-quadrant style fills a 90° sector path for '-' inputs
+    const shadedPrims = buildSymbolPrimitives(
+      { ...sumComp, props: { ...sumComp.props, sumStyle: 'shaded' } },
+      'iec',
+      sumPins,
+    );
+    expect(shadedPrims.some((p) => p.kind === 'path' && p.fill === 'stroke')).toBe(true);
   });
 
   it('supports VOLTAGE_ARROW with curved, straight, double styles and polarity marks', () => {

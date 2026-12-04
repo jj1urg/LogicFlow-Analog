@@ -606,11 +606,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     onUpdateComponent(
                       selectedComp.id,
                       {},
-                      { sumStyle: e.target.value as 'plain' | 'cross' },
+                      { sumStyle: e.target.value as 'plain' | 'cross' | 'shaded' },
                     )
                   }
                 >
                   <option value="plain">白丸 + 矢印脇に +/− (JIS/標準)</option>
+                  <option value="shaded">負入力の黒塗り象限 (JIS/教科書)</option>
                   <option value="cross">円内 × + 内側に +/− (Simulink風)</option>
                 </select>
                 <label className="inline-check">

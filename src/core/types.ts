@@ -188,7 +188,7 @@ export interface ComponentProps {
   dcSourceStyle?: 'auto' | 'circle' | 'cell' | 'battery';
   batteryStyle?: 'single' | 'multi';
   currentSourceStyle?: 'auto' | 'iec-bar' | 'arrow' | 'double-circle';
-  sumStyle?: 'plain' | 'cross';
+  sumStyle?: 'plain' | 'cross' | 'shaded';
   sumShowArrows?: boolean;
   sumLeftSign?: SumPortSign;
   sumRightSign?: SumPortSign;

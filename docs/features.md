@@ -61,7 +61,7 @@ generated:
   - _増幅器_: オペアンプ (`OPAMP`：正三角形 / JIS C 0617 四角切替可), コンパレータ (`COMPARATOR`), バッファ増幅器 (`BUFFER_AMP`)
   - _計測器_: 電圧計 (`VOLTMETER`), 電流計 (`AMMETER`), 抵抗計 (`OHMMETER`), 電力計 (`WATTMETER`), オシロスコープ (`OSCILLOSCOPE`)
 - **デジタル論理ゲート（オプション）**: `LOGIC_AND`, `LOGIC_OR`, `LOGIC_NOT`, `LOGIC_BUF`, `LOGIC_NAND`, `LOGIC_NOR`, `LOGIC_XOR`, `LOGIC_XNOR`
-- **制御・ブロック線図（オプション）**: 伝達関数ブロック (`CTRL_BLOCK`), 加え合わせ点 (`CTRL_SUM`：未接続端子自動非表示・白丸＋矢印＋外側± / ×内包切替), ゲイン (`CTRL_GAIN`), 積分器 (`CTRL_INTEGRATOR`), 飽和要素 (`CTRL_SATURATION`), 引き出し点 (`CTRL_BRANCH`)
+- **制御・ブロック線図（オプション）**: 伝達関数ブロック (`CTRL_BLOCK`), 加え合わせ点 (`CTRL_SUM`：未接続端子自動非表示・小型白丸＋矢印＋外側ベクタ `±` / 負入力の黒塗り象限 / 円内 `×` 切替), ゲイン (`CTRL_GAIN`), 積分器 (`CTRL_INTEGRATOR`), 飽和要素 (`CTRL_SATURATION`), 引き出し点 (`CTRL_BRANCH`)
 
 ## 4. 数式・工学ラベル表記 & 8 近傍配置
 

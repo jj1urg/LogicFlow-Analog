@@ -1180,7 +1180,11 @@ export function buildSymbolPrimitives(
     case 'CTRL_SUM': {
       const style = comp.props.sumStyle ?? 'plain';
       const showArrows = comp.props.sumShowArrows ?? true;
-      const r = style === 'plain' ? 13 : 16;
+      const r = style === 'cross' ? 13 : style === 'shaded' ? 10.5 : 9.5;
+      const extOff = r + 9.5;
+      const extLat = 10.5;
+      const intOff = r * 0.58;
+      const isRot90 = comp.rotation === 90 || comp.rotation === 270;
 
       const ports: Array<{
         id: 'left' | 'right' | 'top' | 'bottom';
@@ -1193,6 +1197,8 @@ export function buildSymbolPrimitives(
         extSignY: number;
         intSignX: number;
         intSignY: number;
+        sectorStartAngle: number;
+        sectorEndAngle: number;
       }> = [
         {
           id: 'left',
@@ -1201,10 +1207,12 @@ export function buildSymbolPrimitives(
           outerY: 0,
           edgeX: -r,
           edgeY: 0,
-          extSignX: -22,
-          extSignY: -10.5,
-          intSignX: -9.5,
+          extSignX: -extOff,
+          extSignY: -extLat,
+          intSignX: -intOff,
           intSignY: 0,
+          sectorStartAngle: (3 * Math.PI) / 4,
+          sectorEndAngle: (5 * Math.PI) / 4,
         },
         {
           id: 'right',
@@ -1213,10 +1221,12 @@ export function buildSymbolPrimitives(
           outerY: 0,
           edgeX: r,
           edgeY: 0,
-          extSignX: 22,
-          extSignY: -10.5,
-          intSignX: 9.5,
+          extSignX: extOff,
+          extSignY: -extLat,
+          intSignX: intOff,
           intSignY: 0,
+          sectorStartAngle: -Math.PI / 4,
+          sectorEndAngle: Math.PI / 4,
         },
         {
           id: 'top',
@@ -1225,10 +1235,12 @@ export function buildSymbolPrimitives(
           outerY: -40,
           edgeX: 0,
           edgeY: -r,
-          extSignX: 11,
-          extSignY: -22,
+          extSignX: extLat,
+          extSignY: -extOff,
           intSignX: 0,
-          intSignY: -9.5,
+          intSignY: -intOff,
+          sectorStartAngle: (5 * Math.PI) / 4,
+          sectorEndAngle: (7 * Math.PI) / 4,
         },
         {
           id: 'bottom',
@@ -1237,10 +1249,12 @@ export function buildSymbolPrimitives(
           outerY: 40,
           edgeX: 0,
           edgeY: r,
-          extSignX: 11,
-          extSignY: 22,
+          extSignX: extLat,
+          extSignY: extOff,
           intSignX: 0,
-          intSignY: 9.5,
+          intSignY: intOff,
+          sectorStartAngle: Math.PI / 4,
+          sectorEndAngle: (3 * Math.PI) / 4,
         },
       ];
 
@@ -1258,7 +1272,7 @@ export function buildSymbolPrimitives(
         prims.push({ kind: 'line', x1: p.outerX, y1: p.outerY, x2: p.edgeX, y2: p.edgeY });
         const isInput = p.sign !== 'out';
         if (isInput && showArrows) {
-          prims.push(arrowHead(p.edgeX, p.edgeY, p.outerX, p.outerY, 6));
+          prims.push(arrowHead(p.edgeX, p.edgeY, p.outerX, p.outerY, 5.8));
         }
       }
 
@@ -1269,20 +1283,72 @@ export function buildSymbolPrimitives(
         const d = r * 0.707;
         prims.push({ kind: 'line', x1: -d, y1: -d, x2: d, y2: d, widthScale: 0.75 });
         prims.push({ kind: 'line', x1: d, y1: -d, x2: -d, y2: d, widthScale: 0.75 });
+      } else if (style === 'shaded') {
+        // Fill 90-degree quadrant sector for each negative ('-') input per JIS/control-theory convention
+        for (const p of activePorts) {
+          if (p.sign !== '-') continue;
+          const x1 = Math.cos(p.sectorStartAngle) * r;
+          const y1 = Math.sin(p.sectorStartAngle) * r;
+          const x2 = Math.cos(p.sectorEndAngle) * r;
+          const y2 = Math.sin(p.sectorEndAngle) * r;
+          const f = (n: number) => Math.round(n * 100) / 100;
+          prims.push({
+            kind: 'path',
+            d: `M 0 0 L ${f(x1)} ${f(y1)} A ${r} ${r} 0 0 1 ${f(x2)} ${f(y2)} Z`,
+            fill: 'stroke',
+            widthScale: 0.5,
+          });
+        }
+        // Crisp outer rim over shaded sectors
+        prims.push({ kind: 'circle', cx: 0, cy: 0, r, fill: 'none' });
       }
 
-      // Draw + / - polarity marks
-      for (const p of activePorts) {
-        if (p.sign !== '+' && p.sign !== '-') continue;
-        prims.push({
-          kind: 'text',
-          x: style === 'plain' ? p.extSignX : p.intSignX,
-          y: style === 'plain' ? p.extSignY : p.intSignY,
-          text: p.sign,
-          fontSize: style === 'plain' ? 12 : 10,
-          bold: true,
-          keepUpright: true,
-        });
+      // Draw crisp vector '+' / '−' polarity marks (equal stroke width & length, immune to tiny ASCII hyphen)
+      if (style !== 'shaded') {
+        const half = style === 'plain' ? 4.4 : 2.9;
+        const wScale = style === 'plain' ? 1.08 : 0.92;
+        for (const p of activePorts) {
+          if (p.sign !== '+' && p.sign !== '-') continue;
+          const sx = style === 'plain' ? p.extSignX : p.intSignX;
+          const sy = style === 'plain' ? p.extSignY : p.intSignY;
+          if (p.sign === '+') {
+            prims.push({
+              kind: 'line',
+              x1: sx - half,
+              y1: sy,
+              x2: sx + half,
+              y2: sy,
+              widthScale: wScale,
+            });
+            prims.push({
+              kind: 'line',
+              x1: sx,
+              y1: sy - half,
+              x2: sx,
+              y2: sy + half,
+              widthScale: wScale,
+            });
+          } else if (isRot90) {
+            // Keep minus bar horizontal in world space even when the summing node is rotated 90°/270°
+            prims.push({
+              kind: 'line',
+              x1: sx,
+              y1: sy - half,
+              x2: sx,
+              y2: sy + half,
+              widthScale: wScale,
+            });
+          } else {
+            prims.push({
+              kind: 'line',
+              x1: sx - half,
+              y1: sy,
+              x2: sx + half,
+              y2: sy,
+              widthScale: wScale,
+            });
+          }
+        }
       }
       break;
     }

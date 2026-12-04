@@ -1116,7 +1116,7 @@ export const COMPONENT_CATALOG: Record<ComponentType, CatalogEntry> = {
     shortName: 'Σ',
     category: 'control',
     subcategory: 'blocks',
-    description: '未接続端子自動非表示・白丸＋矢印＋外側± / ×内包切替対応',
+    description: '未接続端子自動非表示・白丸＋矢印＋外側± / 負入力黒塗り象限 / ×内包切替対応',
     width: 80,
     height: 80,
     refPrefix: '',
