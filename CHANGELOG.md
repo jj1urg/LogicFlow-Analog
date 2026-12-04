@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-12-04 — v0.4-r1.0 実描画プリミティブ基準のラベルクリアランス導入（独立電流源の右矢印重なり等の全素子ラベル干渉を解消）
+
+### 実施内容
+
+- **実描画記号ジオメトリに基づくラベル配置エンジンへ刷新** (`src/core/symbols.ts`, `src/core/labelLayout.ts`, `src/canvas/renderer.ts`, `src/core/exporters/svg.ts`):
+  - `computeSymbolVisualExtents` を `src/core/symbols.ts` に追加し、単一ソース `buildSymbolPrimitives` から選択規格・スタイル設定・回転 (`0/90/180/270°`)・反転 (`flipX`/`flipY`)・接続ピン状態を反映した正確な上下左右の描画範囲と各プリミティブ矩形を算出するようにしました。
+  - `computeComponentLabels` が従来の固定オフセット（例：電源類の `padX = 28` や `bounds.height / 2 + 4` による上側詰まり）ではなく、実描画端からの明確なクリアランス（水平 `7px`・垂直 `6px` ＋テキストの `ascent`/`descent` 考慮・斜め 4 方向の象限別突起回避）を使うように改善しました。
+  - これにより、**独立電流源 (`CURRENT_SOURCE`) の右側ラベルが IEC 方向矢印や二重丸矢印と重なる問題** をはじめ、`LDR` / `LED` / `PHOTODIODE` の光矢印、`THERMISTOR` の `+t°` 注記、`VARIABLE_*` / `TRIMMER_*` / `PUSH_BUTTON`、`SPEAKER`、`BJT` / `MOSFET` / `JFET`、`VOLTAGE_ARROW` の `±` 極性マークなど、非対称・突起を持つ全素子・全 8 方向でのラベル干渉を一括解消しました。
+- **全素子総当たり回帰テスト追加** (`tests/core.test.ts`):
+  - 独立電流源の各スタイル（`iec-bar` / `double-circle`）・左右反転・90° 回転での矢印クリアランス検証、および全カタログ素子 × 全 3 規格 (`iec` / `ieee` / `jis-legacy`) × 全 8 方向でラベル矩形が記号プリミティブ矩形と重ならないことを検証するテストを追加しました。
+
 ## 2026-12-04 — v0.4-r0.0 記号名・定数(Value)の TeX 数式記法を大幅拡充（根号・分数・ネスト添字・アクセント・全ギリシャ文字・工学記号）
 
 ### 実施内容

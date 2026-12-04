@@ -269,7 +269,10 @@ function wireToSvg(
   return parts.join('\n    ');
 }
 
-export function computeSheetContentBounds(sheet: SheetDocument): {
+export function computeSheetContentBounds(
+  sheet: SheetDocument,
+  standard: SymbolStandard = 'iec',
+): {
   minX: number;
   minY: number;
   maxX: number;
@@ -279,6 +282,7 @@ export function computeSheetContentBounds(sheet: SheetDocument): {
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
+  const connectedPinMap = buildConnectedPinMap(sheet);
 
   const include = (x: number, y: number) => {
     if (x < minX) minX = x;
@@ -291,7 +295,7 @@ export function computeSheetContentBounds(sheet: SheetDocument): {
     const b = getComponentBounds(comp);
     include(b.x, b.y);
     include(b.x + b.width, b.y + b.height);
-    for (const lbl of computeComponentLabels(comp)) {
+    for (const lbl of computeComponentLabels(comp, standard, connectedPinMap.get(comp.id))) {
       const m = measureMathLabelBox(lbl.text, lbl.fontSize, {
         italic: lbl.italic,
         bold: lbl.bold,
@@ -374,7 +378,7 @@ export function computeExportViewBox(
   partialOptions: Partial<SvgExportOptions> = {},
 ): ExportFramingResult {
   const opts: SvgExportOptions = { ...DEFAULT_SVG_EXPORT_OPTIONS, ...partialOptions };
-  const bounds = computeSheetContentBounds(sheet);
+  const bounds = computeSheetContentBounds(sheet, opts.standard);
   const contentBox: Rect = {
     x: bounds.minX - opts.padding,
     y: bounds.minY - opts.padding,
@@ -521,7 +525,7 @@ function buildSheetSvgBody(
       const primStr = prims
         .map((p) => primitiveToSvg(p, opts.strokeWidth, opts.strokeColor, bgFill, fontFamily, comp))
         .join('\n      ');
-      const labels = computeComponentLabels(comp)
+      const labels = computeComponentLabels(comp, opts.standard, connectedPinsByComp.get(comp.id))
         .map((lbl) =>
           svgMathText(lbl.text, lbl.x, lbl.y, {
             fontSize: lbl.fontSize,

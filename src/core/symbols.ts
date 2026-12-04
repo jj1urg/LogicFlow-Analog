@@ -1401,3 +1401,279 @@ export function buildSymbolPrimitives(
 
   return prims;
 }
+
+export interface RelBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export interface SymbolVisualExtents {
+  /** Positive distance from component center to leftmost visual ink */
+  left: number;
+  /** Positive distance from component center to rightmost visual ink */
+  right: number;
+  /** Positive distance from component center to topmost visual ink */
+  top: number;
+  /** Positive distance from component center to bottommost visual ink */
+  bottom: number;
+  /** Individual world-relative primitive bounding boxes (for quadrant clearance & overlap tests) */
+  boxes: RelBox[];
+}
+
+function localRelToWorldRel(comp: ComponentInstance, lx: number, ly: number): Point {
+  const fx = comp.flipX ? -lx : lx;
+  const fy = comp.flipY ? -ly : ly;
+  const rot = ((comp.rotation % 360) + 360) % 360;
+  if (rot === 90) return { x: -fy, y: fx };
+  if (rot === 180) return { x: -fx, y: -fy };
+  if (rot === 270) return { x: fy, y: -fx };
+  return { x: fx, y: fy };
+}
+
+function collectPathPoints(d: string): Point[] {
+  const pts: Point[] = [];
+  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
+  if (!tokens) return pts;
+
+  let cmd = '';
+  let i = 0;
+  let curX = 0;
+  let curY = 0;
+
+  const readNum = () => {
+    const v = Number(tokens[i++]);
+    return Number.isFinite(v) ? v : 0;
+  };
+
+  while (i < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[i])) {
+      cmd = tokens[i++];
+      if (cmd === 'Z' || cmd === 'z') continue;
+    }
+    switch (cmd) {
+      case 'M':
+      case 'L':
+      case 'T': {
+        curX = readNum();
+        curY = readNum();
+        pts.push({ x: curX, y: curY });
+        if (cmd === 'M') cmd = 'L';
+        break;
+      }
+      case 'm':
+      case 'l':
+      case 't': {
+        curX += readNum();
+        curY += readNum();
+        pts.push({ x: curX, y: curY });
+        if (cmd === 'm') cmd = 'l';
+        break;
+      }
+      case 'H': {
+        curX = readNum();
+        pts.push({ x: curX, y: curY });
+        break;
+      }
+      case 'h': {
+        curX += readNum();
+        pts.push({ x: curX, y: curY });
+        break;
+      }
+      case 'V': {
+        curY = readNum();
+        pts.push({ x: curX, y: curY });
+        break;
+      }
+      case 'v': {
+        curY += readNum();
+        pts.push({ x: curX, y: curY });
+        break;
+      }
+      case 'Q':
+      case 'S': {
+        const x1 = readNum();
+        const y1 = readNum();
+        const x = readNum();
+        const y = readNum();
+        pts.push({ x: x1, y: y1 }, { x, y });
+        curX = x;
+        curY = y;
+        break;
+      }
+      case 'C': {
+        const x1 = readNum();
+        const y1 = readNum();
+        const x2 = readNum();
+        const y2 = readNum();
+        const x = readNum();
+        const y = readNum();
+        pts.push({ x: x1, y: y1 }, { x: x2, y: y2 }, { x, y });
+        curX = x;
+        curY = y;
+        break;
+      }
+      case 'A': {
+        // rx ry x-axis-rotation large-arc-flag sweep-flag x y
+        const rx = readNum();
+        const ry = readNum();
+        readNum();
+        readNum();
+        readNum();
+        const x = readNum();
+        const y = readNum();
+        pts.push(
+          { x: Math.min(curX, x) - rx * 0.2, y: Math.min(curY, y) - ry * 0.2 },
+          { x: Math.max(curX, x) + rx * 0.2, y: Math.max(curY, y) + ry * 0.2 },
+          { x, y },
+        );
+        curX = x;
+        curY = y;
+        break;
+      }
+      default:
+        i++;
+        break;
+    }
+  }
+  return pts;
+}
+
+function angleInArc(angle: number, start: number, end: number, ccw: boolean): boolean {
+  const norm = (a: number) => ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const a = norm(angle);
+  const s = norm(start);
+  const e = norm(end);
+  if (!ccw) {
+    return s <= e ? a >= s && a <= e : a >= s || a <= e;
+  }
+  return e <= s ? a >= e && a <= s : a >= e || a <= s;
+}
+
+function primitiveToWorldRelBox(comp: ComponentInstance, prim: SymbolPrimitive): RelBox | null {
+  const pad = Math.max(1, 1.75 * ('widthScale' in prim ? (prim.widthScale ?? 1) : 1) * 0.55);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  const includeLocal = (lx: number, ly: number) => {
+    const p = localRelToWorldRel(comp, lx, ly);
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  };
+
+  switch (prim.kind) {
+    case 'line': {
+      includeLocal(prim.x1, prim.y1);
+      includeLocal(prim.x2, prim.y2);
+      break;
+    }
+    case 'polyline': {
+      if (prim.points.length === 0) return null;
+      for (const pt of prim.points) includeLocal(pt.x, pt.y);
+      break;
+    }
+    case 'rect': {
+      includeLocal(prim.x, prim.y);
+      includeLocal(prim.x + prim.w, prim.y);
+      includeLocal(prim.x, prim.y + prim.h);
+      includeLocal(prim.x + prim.w, prim.y + prim.h);
+      break;
+    }
+    case 'circle': {
+      const c = localRelToWorldRel(comp, prim.cx, prim.cy);
+      return {
+        minX: c.x - prim.r - pad,
+        maxX: c.x + prim.r + pad,
+        minY: c.y - prim.r - pad,
+        maxY: c.y + prim.r + pad,
+      };
+    }
+    case 'arc': {
+      includeLocal(
+        prim.cx + Math.cos(prim.startAngle) * prim.r,
+        prim.cy + Math.sin(prim.startAngle) * prim.r,
+      );
+      includeLocal(
+        prim.cx + Math.cos(prim.endAngle) * prim.r,
+        prim.cy + Math.sin(prim.endAngle) * prim.r,
+      );
+      const ccw = Boolean(prim.ccw);
+      for (const card of [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2]) {
+        if (angleInArc(card, prim.startAngle, prim.endAngle, ccw)) {
+          includeLocal(prim.cx + Math.cos(card) * prim.r, prim.cy + Math.sin(card) * prim.r);
+        }
+      }
+      break;
+    }
+    case 'path': {
+      const pts = collectPathPoints(prim.d);
+      if (pts.length === 0) return null;
+      for (const pt of pts) includeLocal(pt.x, pt.y);
+      break;
+    }
+    case 'text': {
+      const halfW = Math.max(prim.fontSize * 0.38, prim.text.length * prim.fontSize * 0.32);
+      const halfH = prim.fontSize * 0.55;
+      if (prim.keepUpright) {
+        const c = localRelToWorldRel(comp, prim.x, prim.y);
+        return {
+          minX: c.x - halfW,
+          maxX: c.x + halfW,
+          minY: c.y - halfH,
+          maxY: c.y + halfH,
+        };
+      }
+      includeLocal(prim.x - halfW, prim.y - halfH);
+      includeLocal(prim.x + halfW, prim.y + halfH);
+      return { minX, maxX, minY, maxY };
+    }
+  }
+
+  if (!Number.isFinite(minX)) return null;
+  return {
+    minX: minX - pad,
+    maxX: maxX + pad,
+    minY: minY - pad,
+    maxY: maxY + pad,
+  };
+}
+
+/**
+ * Compute exact world-relative visual extents of a component's rendered symbol primitives
+ * (accounting for standard, style props, flipX/flipY, rotation, and connected pins).
+ */
+export function computeSymbolVisualExtents(
+  comp: ComponentInstance,
+  globalStandard: SymbolStandard = 'iec',
+  connectedPinIds?: ReadonlySet<string>,
+): SymbolVisualExtents {
+  const prims = buildSymbolPrimitives(comp, globalStandard, connectedPinIds);
+  const boxes: RelBox[] = [];
+  let minX = 0;
+  let maxX = 0;
+  let minY = 0;
+  let maxY = 0;
+
+  for (const prim of prims) {
+    const box = primitiveToWorldRelBox(comp, prim);
+    if (!box) continue;
+    boxes.push(box);
+    if (box.minX < minX) minX = box.minX;
+    if (box.maxX > maxX) maxX = box.maxX;
+    if (box.minY < minY) minY = box.minY;
+    if (box.maxY > maxY) maxY = box.maxY;
+  }
+
+  return {
+    left: Math.max(0, -minX),
+    right: Math.max(0, maxX),
+    top: Math.max(0, -minY),
+    bottom: Math.max(0, maxY),
+    boxes,
+  };
+}

@@ -329,7 +329,7 @@ export function drawComponent(
   ctx.restore();
 
   // World-space upright labels (RefDes & Value)
-  const labels = computeComponentLabels(comp);
+  const labels = computeComponentLabels(comp, standard, connectedPinIds);
   for (const lbl of labels) {
     drawMathText(ctx, lbl.text, lbl.x, lbl.y, {
       fontSize: lbl.fontSize,

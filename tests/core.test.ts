@@ -27,6 +27,7 @@ import {
   formatLabelForTypst,
   formatPlainMathLabel,
   layoutMathLabel,
+  measureMathLabelBox,
   parseMathAst,
   parseMathLabel,
 } from '../src/core/mathLabel';
@@ -37,7 +38,11 @@ import {
   routeWire,
 } from '../src/core/routing';
 import { createSampleProject } from '../src/core/samples';
-import { buildConnectedPinMap, buildSymbolPrimitives } from '../src/core/symbols';
+import {
+  buildConnectedPinMap,
+  buildSymbolPrimitives,
+  computeSymbolVisualExtents,
+} from '../src/core/symbols';
 import { ComponentInstance, ComponentType, LabelPosition, SheetDocument } from '../src/core/types';
 
 describe('Component Catalog & Transformations', () => {
@@ -276,6 +281,127 @@ describe('8-Neighbor Label Layout', () => {
       if (dir.includes('right')) {
         expect(p.x).toBeGreaterThan(200);
         expect(p.align).toBe('left');
+      }
+    }
+  });
+
+  it('clears the side arrow on CURRENT_SOURCE across styles, flips, and rotations', () => {
+    const base: ComponentInstance = {
+      id: 'i1',
+      type: 'CURRENT_SOURCE',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: 'I_1',
+      value: '1mA',
+      props: { showRefDes: true, showValue: true, labelPosition: 'right' },
+    };
+
+    // IEC bar style has side arrow extending to x ≈ +29 (+stroke pad)
+    const iecExt = computeSymbolVisualExtents(base, 'iec');
+    const iecLabels = computeComponentLabels(base, 'iec');
+    expect(iecExt.right).toBeGreaterThan(28);
+    expect(iecLabels[0].x).toBeGreaterThanOrEqual(200 + iecExt.right + 5);
+
+    // Double-circle style also has side arrow on right
+    const dblComp: ComponentInstance = {
+      ...base,
+      props: { ...base.props, currentSourceStyle: 'double-circle' },
+    };
+    const dblExt = computeSymbolVisualExtents(dblComp, 'iec');
+    const dblLabels = computeComponentLabels(dblComp, 'iec');
+    expect(dblLabels[0].x).toBeGreaterThanOrEqual(200 + dblExt.right + 5);
+
+    // Flipped horizontally: arrow moves to left, so left label clears it
+    const flipped: ComponentInstance = {
+      ...base,
+      flipX: true,
+      props: { ...base.props, labelPosition: 'left' },
+    };
+    const flipExt = computeSymbolVisualExtents(flipped, 'iec');
+    const flipLabels = computeComponentLabels(flipped, 'iec');
+    expect(flipExt.left).toBeGreaterThan(28);
+    expect(flipLabels[0].x).toBeLessThanOrEqual(200 - flipExt.left - 5);
+
+    // Rotated 90°: arrow rotates to bottom, so bottom label clears it
+    const rot90: ComponentInstance = {
+      ...base,
+      rotation: 90,
+      props: { ...base.props, labelPosition: 'bottom' },
+    };
+    const rotExt = computeSymbolVisualExtents(rot90, 'iec');
+    const rotLabels = computeComponentLabels(rot90, 'iec');
+    const m = measureMathLabelBox(rotLabels[0].text, rotLabels[0].fontSize, {
+      italic: rotLabels[0].italic,
+    });
+    expect(rotExt.bottom).toBeGreaterThan(28);
+    expect(rotLabels[0].y - m.ascent).toBeGreaterThanOrEqual(200 + rotExt.bottom + 4);
+  });
+
+  it('never overlaps symbol visual primitives across all catalog components, standards, and cardinal/diagonal positions', () => {
+    const insideLabelTypes = new Set<ComponentType>([
+      'TEXT_LABEL',
+      'CTRL_BLOCK',
+      'CTRL_INTEGRATOR',
+      'CTRL_GAIN',
+    ]);
+    const standards = ['iec', 'ieee', 'jis-legacy'] as const;
+    const dirs: Exclude<LabelPosition, 'auto' | 'hidden'>[] = [
+      'top',
+      'bottom',
+      'left',
+      'right',
+      'top-left',
+      'top-right',
+      'bottom-left',
+      'bottom-right',
+    ];
+
+    for (const type of Object.keys(COMPONENT_CATALOG) as ComponentType[]) {
+      if (insideLabelTypes.has(type)) continue;
+      const entry = COMPONENT_CATALOG[type];
+      for (const std of standards) {
+        for (const dir of dirs) {
+          const comp: ComponentInstance = {
+            id: `c_${type}`,
+            type,
+            x: 200,
+            y: 200,
+            rotation: 0,
+            refDes: 'X_1',
+            value: '10',
+            props: {
+              ...entry.defaultProps,
+              showRefDes: true,
+              showValue: true,
+              labelPosition: dir,
+              ...(type === 'VOLTAGE_ARROW' ? { voltageArrowPolarity: true } : {}),
+            },
+          };
+          const ext = computeSymbolVisualExtents(comp, std);
+          const placed = computeComponentLabels(comp, std);
+          for (const lbl of placed) {
+            const m = measureMathLabelBox(lbl.text, lbl.fontSize, { italic: lbl.italic });
+            const lMinX =
+              lbl.align === 'left'
+                ? lbl.x - 200
+                : lbl.align === 'right'
+                  ? lbl.x - 200 - m.width
+                  : lbl.x - 200 - m.width / 2;
+            const lMaxX = lMinX + m.width;
+            const lMinY = lbl.y - 200 - m.ascent;
+            const lMaxY = lbl.y - 200 + m.descent;
+
+            for (const b of ext.boxes) {
+              const overlapX = lMinX < b.maxX && lMaxX > b.minX;
+              const overlapY = lMinY < b.maxY && lMaxY > b.minY;
+              expect(
+                overlapX && overlapY,
+                `Label overlap on ${type} (${std}, ${dir}): label [${lMinX.toFixed(1)}..${lMaxX.toFixed(1)}, ${lMinY.toFixed(1)}..${lMaxY.toFixed(1)}] vs prim [${b.minX.toFixed(1)}..${b.maxX.toFixed(1)}, ${b.minY.toFixed(1)}..${b.maxY.toFixed(1)}]`,
+              ).toBe(false);
+            }
+          }
+        }
       }
     }
   });
