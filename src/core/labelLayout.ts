@@ -65,7 +65,12 @@ export function computeComponentLabels(
     ];
   }
 
-  if (comp.type === 'CTRL_BLOCK' || comp.type === 'CTRL_INTEGRATOR' || comp.type === 'CTRL_GAIN') {
+  if (
+    comp.type === 'CTRL_BLOCK' ||
+    comp.type === 'CTRL_INTEGRATOR' ||
+    comp.type === 'CTRL_GAIN' ||
+    comp.type === 'DSP_DELAY'
+  ) {
     const txt = comp.value || comp.refDes;
     if (!txt) return [];
     return [
@@ -85,7 +90,8 @@ export function computeComponentLabels(
   if ((comp.props.showRefDes ?? true) && comp.refDes.trim()) {
     lines.push({ text: comp.refDes.trim(), italic: true });
   }
-  if ((comp.props.showValue ?? true) && comp.value.trim()) {
+  const valueDrawnInside = comp.type === 'DSP_DOWNSAMPLE' || comp.type === 'DSP_UPSAMPLE';
+  if (!valueDrawnInside && (comp.props.showValue ?? true) && comp.value.trim()) {
     lines.push({ text: comp.value.trim(), italic: false });
   }
   if (lines.length === 0) return [];

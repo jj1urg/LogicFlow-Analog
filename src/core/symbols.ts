@@ -1192,6 +1192,249 @@ export function buildSymbolPrimitives(
       break;
     }
 
+    // --- Signal Processing (DSP) & RTL Datapath ---
+    case 'DSP_ADDER':
+    case 'DSP_MULTIPLIER': {
+      const isMul = comp.type === 'DSP_MULTIPLIER';
+      const showArrows = comp.props.sumShowArrows ?? true;
+      const r = 14;
+      const extOff = r + 9.5;
+      const extLat = 10.5;
+      const isRot90 = comp.rotation === 90 || comp.rotation === 270;
+
+      const ports: Array<{
+        id: 'left' | 'right' | 'top' | 'bottom';
+        sign: SumPortSign;
+        outerX: number;
+        outerY: number;
+        edgeX: number;
+        edgeY: number;
+        extSignX: number;
+        extSignY: number;
+      }> = [
+        {
+          id: 'left',
+          sign: comp.props.sumLeftSign ?? '+',
+          outerX: -40,
+          outerY: 0,
+          edgeX: -r,
+          edgeY: 0,
+          extSignX: -extOff,
+          extSignY: -extLat,
+        },
+        {
+          id: 'right',
+          sign: comp.props.sumRightSign ?? 'out',
+          outerX: 40,
+          outerY: 0,
+          edgeX: r,
+          edgeY: 0,
+          extSignX: extOff,
+          extSignY: -extLat,
+        },
+        {
+          id: 'top',
+          sign: comp.props.sumTopSign ?? 'none',
+          outerX: 0,
+          outerY: -40,
+          edgeX: 0,
+          edgeY: -r,
+          extSignX: extLat,
+          extSignY: -extOff,
+        },
+        {
+          id: 'bottom',
+          sign: comp.props.sumBottomSign ?? '+',
+          outerX: 0,
+          outerY: 40,
+          edgeX: 0,
+          edgeY: r,
+          extSignX: extLat,
+          extSignY: extOff,
+        },
+      ];
+
+      const hasAnyConnected = Boolean(connectedPinIds && connectedPinIds.size > 0);
+      const activePorts = ports.filter((p) => {
+        if (hasAnyConnected) return connectedPinIds!.has(p.id);
+        return p.sign !== 'none';
+      });
+
+      for (const p of activePorts) {
+        prims.push({ kind: 'line', x1: p.outerX, y1: p.outerY, x2: p.edgeX, y2: p.edgeY });
+        if (p.sign !== 'out' && showArrows) {
+          prims.push(arrowHead(p.edgeX, p.edgeY, p.outerX, p.outerY, 5.8));
+        }
+      }
+
+      prims.push({ kind: 'circle', cx: 0, cy: 0, r, fill: 'bg' });
+
+      if (isMul) {
+        // Multiplier / Mixer: full-diameter diagonal cross (⊗)
+        const d = r * 0.707;
+        prims.push({ kind: 'line', x1: -d, y1: -d, x2: d, y2: d, widthScale: 1.05 });
+        prims.push({ kind: 'line', x1: d, y1: -d, x2: -d, y2: d, widthScale: 1.05 });
+      } else {
+        // Adder: crisp centered plus sign (⊕)
+        const h = 6.8;
+        prims.push({ kind: 'line', x1: -h, y1: 0, x2: h, y2: 0, widthScale: 1.15 });
+        prims.push({ kind: 'line', x1: 0, y1: -h, x2: 0, y2: h, widthScale: 1.15 });
+        // Optional outside minus bars on subtracted inputs
+        const half = 4.4;
+        for (const p of activePorts) {
+          if (p.sign !== '-') continue;
+          if (isRot90) {
+            prims.push({
+              kind: 'line',
+              x1: p.extSignX,
+              y1: p.extSignY - half,
+              x2: p.extSignX,
+              y2: p.extSignY + half,
+              widthScale: 1.08,
+            });
+          } else {
+            prims.push({
+              kind: 'line',
+              x1: p.extSignX - half,
+              y1: p.extSignY,
+              x2: p.extSignX + half,
+              y2: p.extSignY,
+              widthScale: 1.08,
+            });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'DSP_DELAY': {
+      // Compact square unit-delay block [z^{-1}]
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -22, y2: 0 });
+      prims.push({ kind: 'line', x1: 22, y1: 0, x2: 40, y2: 0 });
+      prims.push({ kind: 'rect', x: -22, y: -22, w: 44, h: 44, fill: 'bg' });
+      break;
+    }
+
+    case 'DSP_DOWNSAMPLE':
+    case 'DSP_UPSAMPLE': {
+      const isDown = comp.type === 'DSP_DOWNSAMPLE';
+      prims.push({ kind: 'line', x1: -40, y1: 0, x2: -22, y2: 0 });
+      prims.push({ kind: 'line', x1: 22, y1: 0, x2: 40, y2: 0 });
+      prims.push({ kind: 'rect', x: -22, y: -22, w: 44, h: 44, fill: 'bg' });
+      const ax = -8;
+      if (isDown) {
+        prims.push({ kind: 'line', x1: ax, y1: -11, x2: ax, y2: 9, widthScale: 1.05 });
+        prims.push(arrowHead(ax, 12, ax, -11, 5.8));
+      } else {
+        prims.push({ kind: 'line', x1: ax, y1: 11, x2: ax, y2: -9, widthScale: 1.05 });
+        prims.push(arrowHead(ax, -12, ax, 11, 5.8));
+      }
+      const factor = (comp.value || (isDown ? 'M' : 'L')).trim();
+      if (factor) {
+        prims.push({
+          kind: 'text',
+          x: 7,
+          y: 0,
+          text: factor,
+          fontSize: 13.5,
+          italic: true,
+          keepUpright: true,
+        });
+      }
+      break;
+    }
+
+    case 'RTL_MUX': {
+      const n = comp.props.muxInputs === 4 ? 4 : 2;
+      const selTop = comp.props.muxSelSide === 'top';
+      const leftHalfH = n === 4 ? 52 : 32;
+      const rightHalfH = n === 4 ? 32 : 18;
+      const slopeMidY = (leftHalfH + rightHalfH) / 2;
+      const selOuterY = n === 4 ? 60 : 40;
+      const inYs = n === 4 ? [-40, -20, 20, 40] : [-20, 20];
+
+      for (const iy of inYs) {
+        prims.push({ kind: 'line', x1: -40, y1: iy, x2: -20, y2: iy });
+      }
+      prims.push({ kind: 'line', x1: 20, y1: 0, x2: 40, y2: 0 });
+      prims.push({
+        kind: 'line',
+        x1: 0,
+        y1: selTop ? -selOuterY : selOuterY,
+        x2: 0,
+        y2: selTop ? -slopeMidY : slopeMidY,
+      });
+
+      // Trapezoid multiplexer body
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -20, y: -leftHalfH },
+          { x: 20, y: -rightHalfH },
+          { x: 20, y: rightHalfH },
+          { x: -20, y: leftHalfH },
+        ],
+        close: true,
+        fill: 'bg',
+      });
+
+      inYs.forEach((iy, idx) => {
+        prims.push({
+          kind: 'text',
+          x: -12,
+          y: iy,
+          text: String(idx),
+          fontSize: 9.5,
+          keepUpright: true,
+        });
+      });
+      break;
+    }
+
+    case 'RTL_REG': {
+      prims.push({ kind: 'line', x1: -40, y1: -20, x2: -22, y2: -20 });
+      prims.push({ kind: 'line', x1: -40, y1: 20, x2: -22, y2: 20 });
+      prims.push({ kind: 'line', x1: 22, y1: -20, x2: 40, y2: -20 });
+      if (comp.props.regShowQn) {
+        prims.push({ kind: 'line', x1: 29, y1: 20, x2: 40, y2: 20 });
+      }
+      if (comp.props.regShowReset) {
+        prims.push({ kind: 'line', x1: 0, y1: 30, x2: 0, y2: 40 });
+      }
+      if (comp.props.regShowEnable) {
+        prims.push({ kind: 'line', x1: 0, y1: -30, x2: 0, y2: -40 });
+      }
+
+      // Register / D-FF rectangular body
+      prims.push({ kind: 'rect', x: -22, y: -30, w: 44, h: 60, fill: 'bg' });
+
+      // Clock edge chevron triangle on left wall at y = +20
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: -22, y: 14 },
+          { x: -13, y: 20 },
+          { x: -22, y: 26 },
+        ],
+        widthScale: 0.95,
+      });
+
+      // Pin labels inside body
+      prims.push({ kind: 'text', x: -13, y: -20, text: 'D', fontSize: 10.5, keepUpright: true });
+      prims.push({ kind: 'text', x: 13, y: -20, text: 'Q', fontSize: 10.5, keepUpright: true });
+      if (comp.props.regShowQn) {
+        prims.push({ kind: 'circle', cx: 25.5, cy: 20, r: 3.5, fill: 'bg', widthScale: 1.0 });
+        prims.push({ kind: 'text', x: 12, y: 20, text: '~{Q}', fontSize: 10, keepUpright: true });
+      }
+      if (comp.props.regShowReset) {
+        prims.push({ kind: 'text', x: 0, y: 22, text: 'R', fontSize: 9.5, keepUpright: true });
+      }
+      if (comp.props.regShowEnable) {
+        prims.push({ kind: 'text', x: 0, y: -22, text: 'EN', fontSize: 9, keepUpright: true });
+      }
+      break;
+    }
+
     // --- Control Theory Block Diagram ---
     case 'CTRL_BLOCK':
     case 'CTRL_INTEGRATOR': {

@@ -4,6 +4,23 @@
 
 ---
 
+## 2026-12-07 — v0.6-r0.0 新カテゴリ「信号処理・RTL (DSP / データパス)」および 7 素子（加算器 `⊕`・乗算器 `⊗`・遅延 `z^{-1}`・間引き・補間・台形 MUX・レジスタ）を追加
+
+### 実施内容
+
+- **独立カテゴリ「信号処理・RTL (DSP / データパス)」(`dsp_rtl`) を新設し、全 7 素子を追加（65 → 72 素子）** (`src/core/types.ts`, `src/core/catalog.ts`, `src/core/symbols.ts`, `src/core/labelLayout.ts`, `src/components/InspectorPanel.tsx`):
+  - **演算器 (`dsp_ops`)**:
+    - **加算器 (`DSP_ADDER`)**: 円内 `+` (`⊕`)、未接続端子自動非表示、各辺の役割・減算 `−` マーク・入力矢印 ON/OFF 切替対応。
+    - **乗算器 / ミキサ (`DSP_MULTIPLIER`)**: 円内 `×` (`⊗`)、未接続端子自動非表示、入力矢印 ON/OFF 切替対応（DSP 乗算器・RF 周波数ミキサ兼用）。
+  - **遅延・レート変換 (`dsp_delay`)**:
+    - **遅延ブロック (`DSP_DELAY`)**: 正方形ブロック中央に TeX 数式 `z^{-1}` を描画（`z^{-N}`, `D` 等へ自由編集可）。
+    - **間引き器 (`DSP_DOWNSAMPLE`, `↓M`)** / **補間器 (`DSP_UPSAMPLE`, `↑L`)**: シャープな縦矢印＋倍率数式をブロック内に描画。
+  - **RTL データパス (`rtl_datapath`)**:
+    - **マルチプレクサ (`RTL_MUX`)**: 台形 2:1 / 4:1 切替・選択線 (`SEL`) 上下辺切替対応。
+    - **レジスタ / D-FF (`RTL_REG`)**: クロックエッジ三角付き長方形、`Q̄`（反転出力）・`R`（リセット）・`EN`（イネーブル）端子を個別切替可。
+- **パレットサムネイル・SVG / CircuiTikZ / Typst エクスポート・テスト拡充** (`src/core/exporters/svg.ts`, `src/core/exporters/circuitikz.ts`, `src/core/exporters/typst.ts`, `tests/core.test.ts`, `docs/features.md`):
+  - 全 7 素子のパレットアイコン描画・CircuiTikZ (`adder`, `mixer`, `muxdemux`, `flipflop D` 等)・Typst 出力に対応し、全 72 素子の 20px グリッド整列および 8 方向ラベル非重なりを含むユニットテストを追加しました。
+
 ## 2026-12-05 — v0.5-r0.0 集積回路 (IC) 向け NMOS/PMOS 表記（丸囲み省略・連続チャネル・独立バックゲート 4 端子 / バックゲート省略 3 端子）＆電源レール「水平バー + 白丸」追加
 
 ### 実施内容

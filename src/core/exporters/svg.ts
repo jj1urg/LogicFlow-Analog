@@ -667,9 +667,15 @@ export function buildPaletteIconSvg(type: ComponentType, standard: SymbolStandar
           ? '1/s'
           : type === 'CTRL_GAIN'
             ? 'K'
-            : type === 'TEXT_LABEL'
-              ? 'f(x)'
-              : '',
+            : type === 'DSP_DELAY'
+              ? 'z^{-1}'
+              : type === 'DSP_DOWNSAMPLE'
+                ? 'M'
+                : type === 'DSP_UPSAMPLE'
+                  ? 'L'
+                  : type === 'TEXT_LABEL'
+                    ? 'f(x)'
+                    : '',
     props: {
       ...entry.defaultProps,
       showRefDes: false,
@@ -677,6 +683,9 @@ export function buildPaletteIconSvg(type: ComponentType, standard: SymbolStandar
         type === 'CTRL_BLOCK' ||
         type === 'CTRL_INTEGRATOR' ||
         type === 'CTRL_GAIN' ||
+        type === 'DSP_DELAY' ||
+        type === 'DSP_DOWNSAMPLE' ||
+        type === 'DSP_UPSAMPLE' ||
         type === 'TEXT_LABEL',
     },
   };
@@ -690,6 +699,7 @@ export function buildPaletteIconSvg(type: ComponentType, standard: SymbolStandar
     type === 'CTRL_BLOCK' ||
     type === 'CTRL_INTEGRATOR' ||
     type === 'CTRL_GAIN' ||
+    type === 'DSP_DELAY' ||
     type === 'TEXT_LABEL'
       ? svgMathText(dummy.value, 0, 0, {
           fontSize: 15,

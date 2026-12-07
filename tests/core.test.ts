@@ -355,6 +355,134 @@ describe('Symbol Standards (IEC / IEEE / JIS-legacy)', () => {
       vccPrims.some((p) => p.kind === 'line' && p.y1 === -2 && p.y2 === -2 && p.x2 === 13),
     ).toBe(true);
   });
+
+  it('supports DSP & RTL datapath components (adder, multiplier, delay, down/upsampler, 2:1/4:1 MUX, REG/D-FF)', () => {
+    // DSP Adder (⊕) hides unconnected top lead, draws centered '+' and optional '-' bar
+    const adder: ComponentInstance = {
+      id: 'add1',
+      type: 'DSP_ADDER',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: '',
+      value: '',
+      props: { sumLeftSign: '+', sumBottomSign: '-', sumRightSign: 'out', sumTopSign: 'none' },
+    };
+    const addPrims = buildSymbolPrimitives(adder, 'iec', new Set(['left', 'bottom', 'right']));
+    expect(addPrims.some((p) => p.kind === 'line' && p.x1 === 0 && p.y1 === -40)).toBe(false);
+    expect(addPrims.some((p) => p.kind === 'circle' && p.r === 14)).toBe(true);
+    expect(
+      addPrims.some((p) => p.kind === 'line' && p.y1 === 0 && p.y2 === 0 && p.x1 < 0 && p.x2 > 0),
+    ).toBe(true);
+    expect(
+      addPrims.some((p) => p.kind === 'line' && p.x1 === 0 && p.x2 === 0 && p.y1 < 0 && p.y2 > 0),
+    ).toBe(true);
+
+    // DSP Multiplier (⊗) draws diagonal cross and respects arrow toggle
+    const mul: ComponentInstance = {
+      id: 'mul1',
+      type: 'DSP_MULTIPLIER',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: '',
+      value: '',
+      props: { sumShowArrows: false },
+    };
+    const mulPrims = buildSymbolPrimitives(mul, 'iec');
+    expect(mulPrims.some((p) => p.kind === 'polyline' && p.close)).toBe(false);
+    expect(mulPrims.some((p) => p.kind === 'circle' && p.r === 14)).toBe(true);
+
+    // DSP Delay [z^{-1}] renders centered math label inside square block
+    const delay: ComponentInstance = {
+      id: 'dly1',
+      type: 'DSP_DELAY',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: '',
+      value: 'z^{-1}',
+      props: { showValue: true },
+    };
+    const delayLabels = computeComponentLabels(delay, 'iec');
+    expect(delayLabels).toHaveLength(1);
+    expect(delayLabels[0].x).toBe(200);
+    expect(delayLabels[0].y).toBe(200);
+    expect(delayLabels[0].text).toBe('z^{-1}');
+
+    // Downsampler & Upsampler render directional arrow + factor text inside block
+    const ds: ComponentInstance = {
+      id: 'ds1',
+      type: 'DSP_DOWNSAMPLE',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: '',
+      value: '4',
+      props: {},
+    };
+    const us: ComponentInstance = { ...ds, id: 'us1', type: 'DSP_UPSAMPLE', value: 'L' };
+    expect(buildSymbolPrimitives(ds, 'iec').some((p) => p.kind === 'text' && p.text === '4')).toBe(
+      true,
+    );
+    expect(buildSymbolPrimitives(us, 'iec').some((p) => p.kind === 'text' && p.text === 'L')).toBe(
+      true,
+    );
+
+    // RTL 4:1 MUX with top selector has all 6 pins on 20px grid
+    const mux4: ComponentInstance = {
+      id: 'mux1',
+      type: 'RTL_MUX',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: '',
+      value: '',
+      props: { muxInputs: 4, muxSelSide: 'top' },
+    };
+    const muxPins = getComponentPins(mux4);
+    expect(muxPins).toHaveLength(6);
+    for (const pin of muxPins) {
+      const pos = getPinWorldPos(mux4, pin);
+      expect(pos.x % GRID_SIZE).toBe(0);
+      expect(pos.y % GRID_SIZE).toBe(0);
+    }
+
+    // RTL REG / D-FF with optional Qn, Reset, Enable pins all aligned to 20px grid
+    const regFull: ComponentInstance = {
+      id: 'reg1',
+      type: 'RTL_REG',
+      x: 200,
+      y: 200,
+      rotation: 0,
+      refDes: 'R_1',
+      value: '',
+      props: { regShowQn: true, regShowReset: true, regShowEnable: true },
+    };
+    const regPins = getComponentPins(regFull);
+    expect(regPins.map((p) => p.id)).toEqual(['d', 'clk', 'q', 'qn', 'rst', 'en']);
+    for (const pin of regPins) {
+      const pos = getPinWorldPos(regFull, pin);
+      expect(pos.x % GRID_SIZE).toBe(0);
+      expect(pos.y % GRID_SIZE).toBe(0);
+    }
+
+    // SVG / CircuiTikZ / Typst export cleanly for a sheet with all 7 DSP/RTL components
+    const dspSheet: SheetDocument = {
+      id: 's_dsp',
+      name: 'DSP/RTL',
+      components: [adder, mul, delay, ds, us, mux4, regFull],
+      wires: [],
+    };
+    expect(exportSheetToSvg(dspSheet)).toContain('<svg ');
+    const tex = exportSheetToCircuiTikz(dspSheet);
+    expect(tex).toContain('node[adder]');
+    expect(tex).toContain('node[mixer]');
+    expect(tex).toContain('node[flipflop D]');
+    const typ = exportSheetToTypst(dspSheet);
+    expect(typ).toContain('plus.circle');
+    expect(typ).toContain('times.circle');
+  });
 });
 
 describe('8-Neighbor Label Layout', () => {
@@ -458,6 +586,7 @@ describe('8-Neighbor Label Layout', () => {
       'CTRL_BLOCK',
       'CTRL_INTEGRATOR',
       'CTRL_GAIN',
+      'DSP_DELAY',
     ]);
     const standards = ['iec', 'ieee', 'jis-legacy'] as const;
     const dirs: Exclude<LabelPosition, 'auto' | 'hidden'>[] = [

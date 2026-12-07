@@ -193,6 +193,20 @@ function emitComponentTypst(comp: ComponentInstance, pt: (p: Point) => string): 
     case 'MOSFET_P':
     case 'JFET_P':
       return `  mosfet("${comp.id}", ${pt({ x: comp.x, y: comp.y })}, channel: "p")`;
+    case 'DSP_ADDER':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, [$plus.circle$]) // DSP adder`;
+    case 'DSP_MULTIPLIER':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, [$times.circle$]) // DSP multiplier`;
+    case 'DSP_DELAY':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, box(stroke: 0.8pt, inset: 6pt)[${valContent !== 'none' ? valContent.slice(1, -1) : '$z^(-1)$'}]) // delay`;
+    case 'DSP_DOWNSAMPLE':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, box(stroke: 0.8pt, inset: 6pt)[$arrow.b$ ${valContent !== 'none' ? valContent.slice(1, -1) : '$M$'}]) // downsampler`;
+    case 'DSP_UPSAMPLE':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, box(stroke: 0.8pt, inset: 6pt)[$arrow.t$ ${valContent !== 'none' ? valContent.slice(1, -1) : '$L$'}]) // upsampler`;
+    case 'RTL_MUX':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, box(stroke: 0.8pt, inset: 6pt)[MUX ${comp.props.muxInputs === 4 ? '4:1' : '2:1'}]) // RTL MUX`;
+    case 'RTL_REG':
+      return `  content(${pt({ x: comp.x, y: comp.y })}, box(stroke: 0.8pt, inset: 6pt)[D-FF]) // RTL register`;
     case 'POTENTIOMETER':
       return `  potentiometer("${comp.id}", ${pt(pinPos('1'))}, ${pt(pinPos('2'))}${buildTypstLabelArg(comp)})`;
     default:

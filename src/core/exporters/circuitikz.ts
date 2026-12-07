@@ -299,6 +299,22 @@ function emitComponentTikz(
       return `  \\node[draw, circle, minimum size=0.9cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {W};`;
     case 'OSCILLOSCOPE':
       return `  \\node[oscope] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
+    case 'DSP_ADDER':
+      return `  \\node[adder] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {};`;
+    case 'DSP_MULTIPLIER':
+      return `  \\node[mixer] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {};`;
+    case 'DSP_DELAY':
+      return `  \\node[draw, rectangle, minimum size=1.1cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${val || '$z^{-1}$'}};`;
+    case 'DSP_DOWNSAMPLE':
+      return `  \\node[draw, rectangle, minimum size=1.1cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {$\\downarrow$ ${val || '$M$'}};`;
+    case 'DSP_UPSAMPLE':
+      return `  \\node[draw, rectangle, minimum size=1.1cm] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {$\\uparrow$ ${val || '$L$'}};`;
+    case 'RTL_MUX': {
+      const n = comp.props.muxInputs === 4 ? 4 : 2;
+      return `  \\node[muxdemux, muxdemux def={NL=${n}, NR=1, NB=${comp.props.muxSelSide === 'top' ? 0 : 1}, NT=${comp.props.muxSelSide === 'top' ? 1 : 0}}] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
+    }
+    case 'RTL_REG':
+      return `  \\node[flipflop D] (${comp.id}) at ${pt({ x: comp.x, y: comp.y })} {${label}};`;
     case 'CTRL_BLOCK':
     case 'CTRL_INTEGRATOR':
     case 'CTRL_SATURATION':

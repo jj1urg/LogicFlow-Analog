@@ -43,6 +43,7 @@ export const CATEGORY_LABELS: Record<ComponentCategory, string> = {
   semiconductors: '半導体 (ダイオード / Tr)',
   analog_ic: 'オペアンプ・計器',
   digital: '論理ゲート (デジタル)',
+  dsp_rtl: '信号処理・RTL (DSP / データパス)',
   control: '制御・ブロック線図',
 };
 
@@ -53,6 +54,7 @@ export const ORDERED_CATEGORIES: ComponentCategory[] = [
   'semiconductors',
   'analog_ic',
   'digital',
+  'dsp_rtl',
   'control',
 ];
 
@@ -75,6 +77,9 @@ export const SUBCATEGORY_LABELS: Record<ComponentSubcategory, string> = {
   meters: '計測器',
   basic_gates: '基本論理ゲート',
   compound_gates: '複合・否定ゲート',
+  dsp_ops: '演算器 (加算・乗算)',
+  dsp_delay: '遅延・レート変換',
+  rtl_datapath: 'RTL データパス',
   blocks: 'ブロック・演算要素',
 };
 
@@ -85,6 +90,7 @@ export const CATEGORY_SUBCATEGORIES: Record<ComponentCategory, ComponentSubcateg
   semiconductors: ['diodes', 'bjt', 'fet', 'thyristors'],
   analog_ic: ['amplifiers', 'meters'],
   digital: ['basic_gates', 'compound_gates'],
+  dsp_rtl: ['dsp_ops', 'dsp_delay', 'rtl_datapath'],
   control: ['blocks'],
 };
 
@@ -1096,6 +1102,130 @@ export const COMPONENT_CATALOG: Record<ComponentType, CatalogEntry> = {
     defaultProps: { showRefDes: false, showValue: false, labelPosition: 'top' },
   },
 
+  // --- Signal Processing (DSP) & RTL Datapath ---
+  DSP_ADDER: {
+    type: 'DSP_ADDER',
+    name: '加算器 (⊕)',
+    shortName: '⊕',
+    category: 'dsp_rtl',
+    subcategory: 'dsp_ops',
+    description: 'DSP / RTL 用 円内＋加算器 (未接続端子自動非表示・減算−記号・矢印切替可)',
+    width: 80,
+    height: 80,
+    refPrefix: '',
+    defaultValue: '',
+    defaultProps: {
+      showRefDes: false,
+      showValue: false,
+      sumShowArrows: true,
+      sumLeftSign: '+',
+      sumRightSign: 'out',
+      sumBottomSign: '+',
+      sumTopSign: 'none',
+      labelPosition: 'hidden',
+    },
+  },
+  DSP_MULTIPLIER: {
+    type: 'DSP_MULTIPLIER',
+    name: '乗算器 / ミキサ (⊗)',
+    shortName: '⊗',
+    category: 'dsp_rtl',
+    subcategory: 'dsp_ops',
+    description: 'DSP / RTL / 通信用 円内×乗算器・ミキサ (未接続端子自動非表示・矢印切替可)',
+    width: 80,
+    height: 80,
+    refPrefix: '',
+    defaultValue: '',
+    defaultProps: {
+      showRefDes: false,
+      showValue: false,
+      sumShowArrows: true,
+      sumLeftSign: '+',
+      sumRightSign: 'out',
+      sumBottomSign: '+',
+      sumTopSign: 'none',
+      labelPosition: 'hidden',
+    },
+  },
+  DSP_DELAY: {
+    type: 'DSP_DELAY',
+    name: '遅延ブロック (z⁻¹)',
+    shortName: 'z⁻¹',
+    category: 'dsp_rtl',
+    subcategory: 'dsp_delay',
+    description: '離散時間 単位遅延ブロック (z^{-1}, z^{-N}, D へ自由編集可)',
+    width: 80,
+    height: 60,
+    refPrefix: '',
+    defaultValue: 'z^{-1}',
+    defaultProps: { showRefDes: false, showValue: true, labelPosition: 'auto' },
+  },
+  DSP_DOWNSAMPLE: {
+    type: 'DSP_DOWNSAMPLE',
+    name: '間引き器 (↓M)',
+    shortName: '↓M',
+    category: 'dsp_rtl',
+    subcategory: 'dsp_delay',
+    description: 'ダウンサンプラ / デシメータブロック (倍率 M を自由編集可)',
+    width: 80,
+    height: 60,
+    refPrefix: '',
+    defaultValue: 'M',
+    defaultProps: { showRefDes: false, showValue: true, labelPosition: 'top' },
+  },
+  DSP_UPSAMPLE: {
+    type: 'DSP_UPSAMPLE',
+    name: '補間器 (↑L)',
+    shortName: '↑L',
+    category: 'dsp_rtl',
+    subcategory: 'dsp_delay',
+    description: 'アップサンプラ / インターポレータブロック (倍率 L を自由編集可)',
+    width: 80,
+    height: 60,
+    refPrefix: '',
+    defaultValue: 'L',
+    defaultProps: { showRefDes: false, showValue: true, labelPosition: 'top' },
+  },
+  RTL_MUX: {
+    type: 'RTL_MUX',
+    name: 'マルチプレクサ (MUX)',
+    shortName: 'MUX',
+    category: 'dsp_rtl',
+    subcategory: 'rtl_datapath',
+    description: 'RTL データパス用 台形マルチプレクサ (2:1 / 4:1・選択線上下切替可)',
+    width: 80,
+    height: 80,
+    refPrefix: '',
+    defaultValue: '',
+    defaultProps: {
+      showRefDes: false,
+      showValue: false,
+      muxInputs: 2,
+      muxSelSide: 'bottom',
+      labelPosition: 'top',
+    },
+  },
+  RTL_REG: {
+    type: 'RTL_REG',
+    name: 'レジスタ / D-FF',
+    shortName: 'REG',
+    category: 'dsp_rtl',
+    subcategory: 'rtl_datapath',
+    description: 'RTL 設計図用 クロック三角付きレジスタ / D-FF (Q̄・R・EN 端子切替可)',
+    width: 80,
+    height: 80,
+    refPrefix: 'REG',
+    defaultValue: '',
+    defaultProps: {
+      showRefDes: true,
+      showValue: false,
+      regShowQn: false,
+      regShowReset: false,
+      regShowEnable: false,
+      labelPosition: 'top',
+    },
+  },
+
   // --- Control Theory Block Diagram (Optional) ---
   CTRL_BLOCK: {
     type: 'CTRL_BLOCK',
@@ -1369,6 +1499,8 @@ export function getComponentPins(comp: ComponentInstance): PinDef[] {
         { id: 'in', name: 'IN', dx: -40, dy: 0, side: 'left' },
         { id: 'out', name: 'OUT', dx: 40, dy: 0, side: 'right' },
       ];
+    case 'DSP_ADDER':
+    case 'DSP_MULTIPLIER':
     case 'CTRL_SUM':
       return [
         { id: 'left', name: 'L', dx: -40, dy: 0, side: 'left' },
@@ -1376,6 +1508,52 @@ export function getComponentPins(comp: ComponentInstance): PinDef[] {
         { id: 'top', name: 'T', dx: 0, dy: -40, side: 'top' },
         { id: 'bottom', name: 'B', dx: 0, dy: 40, side: 'bottom' },
       ];
+    case 'DSP_DELAY':
+    case 'DSP_DOWNSAMPLE':
+    case 'DSP_UPSAMPLE':
+      return [
+        { id: 'in', name: 'IN', dx: -40, dy: 0, side: 'left' },
+        { id: 'out', name: 'OUT', dx: 40, dy: 0, side: 'right' },
+      ];
+    case 'RTL_MUX': {
+      const n = comp.props.muxInputs === 4 ? 4 : 2;
+      const selTop = comp.props.muxSelSide === 'top';
+      const selDy = n === 4 ? (selTop ? -60 : 60) : selTop ? -40 : 40;
+      const pins: PinDef[] =
+        n === 4
+          ? [
+              { id: 'd0', name: '0', dx: -40, dy: -40, side: 'left' },
+              { id: 'd1', name: '1', dx: -40, dy: -20, side: 'left' },
+              { id: 'd2', name: '2', dx: -40, dy: 20, side: 'left' },
+              { id: 'd3', name: '3', dx: -40, dy: 40, side: 'left' },
+            ]
+          : [
+              { id: 'd0', name: '0', dx: -40, dy: -20, side: 'left' },
+              { id: 'd1', name: '1', dx: -40, dy: 20, side: 'left' },
+            ];
+      pins.push(
+        { id: 'y', name: 'Y', dx: 40, dy: 0, side: 'right' },
+        { id: 'sel', name: 'SEL', dx: 0, dy: selDy, side: selTop ? 'top' : 'bottom' },
+      );
+      return pins;
+    }
+    case 'RTL_REG': {
+      const pins: PinDef[] = [
+        { id: 'd', name: 'D', dx: -40, dy: -20, side: 'left' },
+        { id: 'clk', name: 'CLK', dx: -40, dy: 20, side: 'left' },
+        { id: 'q', name: 'Q', dx: 40, dy: -20, side: 'right' },
+      ];
+      if (comp.props.regShowQn) {
+        pins.push({ id: 'qn', name: '~{Q}', dx: 40, dy: 20, side: 'right' });
+      }
+      if (comp.props.regShowReset) {
+        pins.push({ id: 'rst', name: 'R', dx: 0, dy: 40, side: 'bottom' });
+      }
+      if (comp.props.regShowEnable) {
+        pins.push({ id: 'en', name: 'EN', dx: 0, dy: -40, side: 'top' });
+      }
+      return pins;
+    }
     case 'PORT':
     case 'NET_LABEL':
     case 'TEST_POINT':
@@ -1442,6 +1620,9 @@ export function getComponentBodySize(comp: ComponentInstance): { width: number; 
   if (comp.type === 'CURRENT_ARROW') {
     const len = comp.props.arrowLength ?? 60;
     return { width: Math.max(36, len), height: 28 };
+  }
+  if (comp.type === 'RTL_MUX' && comp.props.muxInputs === 4) {
+    return { width: 80, height: 120 };
   }
   return { width: entry.width, height: entry.height };
 }
@@ -1576,6 +1757,16 @@ export function getCompatibleReplacementTypes(type: ComponentType): ComponentTyp
   }
   if (type === 'GND' || type === 'GND_SIGNAL' || type === 'GND_CHASSIS') {
     return (['GND', 'GND_SIGNAL', 'GND_CHASSIS'] as ComponentType[]).filter((t) => t !== type);
+  }
+  if (type === 'DSP_ADDER' || type === 'DSP_MULTIPLIER' || type === 'CTRL_SUM') {
+    return (['DSP_ADDER', 'DSP_MULTIPLIER', 'CTRL_SUM'] as ComponentType[]).filter(
+      (t) => t !== type,
+    );
+  }
+  if (type === 'DSP_DELAY' || type === 'DSP_DOWNSAMPLE' || type === 'DSP_UPSAMPLE') {
+    return (['DSP_DELAY', 'DSP_DOWNSAMPLE', 'DSP_UPSAMPLE'] as ComponentType[]).filter(
+      (t) => t !== type,
+    );
   }
   if (type === 'CTRL_BLOCK' || type === 'CTRL_INTEGRATOR' || type === 'CTRL_SATURATION') {
     return (['CTRL_BLOCK', 'CTRL_INTEGRATOR', 'CTRL_SATURATION'] as ComponentType[]).filter(

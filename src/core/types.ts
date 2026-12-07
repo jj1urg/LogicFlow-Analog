@@ -24,6 +24,7 @@ export type ComponentCategory =
   | 'semiconductors'
   | 'analog_ic'
   | 'digital'
+  | 'dsp_rtl'
   | 'control';
 
 export type ComponentSubcategory =
@@ -51,6 +52,10 @@ export type ComponentSubcategory =
   // Digital
   | 'basic_gates'
   | 'compound_gates'
+  // Signal Processing & RTL Datapath
+  | 'dsp_ops'
+  | 'dsp_delay'
+  | 'rtl_datapath'
   // Control
   | 'blocks';
 
@@ -132,6 +137,14 @@ export type ComponentType =
   | 'LOGIC_XOR'
   | 'LOGIC_XNOR'
   | 'LOGIC_BUF'
+  // Signal Processing (DSP) & RTL Datapath
+  | 'DSP_ADDER'
+  | 'DSP_MULTIPLIER'
+  | 'DSP_DELAY'
+  | 'DSP_DOWNSAMPLE'
+  | 'DSP_UPSAMPLE'
+  | 'RTL_MUX'
+  | 'RTL_REG'
   // Control Theory Block Diagram (Optional)
   | 'CTRL_BLOCK'
   | 'CTRL_SUM'
@@ -207,6 +220,11 @@ export interface ComponentProps {
   mosfetStyle?: MosfetStyle;
   mosfetCircle?: MosfetCircleMode;
   mosfetShowBulk?: boolean;
+  muxInputs?: 2 | 4;
+  muxSelSide?: 'bottom' | 'top';
+  regShowQn?: boolean;
+  regShowReset?: boolean;
+  regShowEnable?: boolean;
 }
 
 export interface ComponentInstance {

@@ -130,7 +130,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       selectedComp.type === 'CTRL_INTEGRATOR' ||
       selectedComp.type === 'CTRL_GAIN' ||
       selectedComp.type === 'CTRL_SATURATION' ||
-      selectedComp.type === 'CTRL_BRANCH');
+      selectedComp.type === 'CTRL_BRANCH' ||
+      selectedComp.type === 'DSP_DELAY');
 
   return (
     <aside className="inspector-panel">
@@ -639,6 +640,171 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <option value="hide">省略 (丸囲みなし)</option>
                   <option value="show">表示 (丸囲みあり)</option>
                 </select>
+              </div>
+            )}
+
+            {(selectedComp.type === 'DSP_ADDER' || selectedComp.type === 'DSP_MULTIPLIER') && (
+              <div className="field-stack">
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={selectedComp.props.sumShowArrows !== false}
+                    onChange={(e) =>
+                      onUpdateComponent(selectedComp.id, {}, { sumShowArrows: e.target.checked })
+                    }
+                  />
+                  入力辺に矢印を表示
+                </label>
+                <label>各辺の役割 (未接続辺は自動非表示)</label>
+                <div className="btn-row-2">
+                  <select
+                    className="select-input"
+                    value={selectedComp.props.sumLeftSign ?? '+'}
+                    onChange={(e) =>
+                      onUpdateComponent(
+                        selectedComp.id,
+                        {},
+                        { sumLeftSign: e.target.value as SumPortSign },
+                      )
+                    }
+                    title="左端子の役割"
+                  >
+                    <option value="+">
+                      {selectedComp.type === 'DSP_ADDER' ? '左: 入力 +' : '左: 入力'}
+                    </option>
+                    {selectedComp.type === 'DSP_ADDER' && <option value="-">左: 入力 −</option>}
+                    <option value="out">左: 出力</option>
+                    <option value="none">左: なし</option>
+                  </select>
+                  <select
+                    className="select-input"
+                    value={selectedComp.props.sumRightSign ?? 'out'}
+                    onChange={(e) =>
+                      onUpdateComponent(
+                        selectedComp.id,
+                        {},
+                        { sumRightSign: e.target.value as SumPortSign },
+                      )
+                    }
+                    title="右端子の役割"
+                  >
+                    <option value="+">
+                      {selectedComp.type === 'DSP_ADDER' ? '右: 入力 +' : '右: 入力'}
+                    </option>
+                    {selectedComp.type === 'DSP_ADDER' && <option value="-">右: 入力 −</option>}
+                    <option value="out">右: 出力</option>
+                    <option value="none">右: なし</option>
+                  </select>
+                  <select
+                    className="select-input"
+                    value={selectedComp.props.sumTopSign ?? 'none'}
+                    onChange={(e) =>
+                      onUpdateComponent(
+                        selectedComp.id,
+                        {},
+                        { sumTopSign: e.target.value as SumPortSign },
+                      )
+                    }
+                    title="上端子の役割"
+                  >
+                    <option value="+">
+                      {selectedComp.type === 'DSP_ADDER' ? '上: 入力 +' : '上: 入力'}
+                    </option>
+                    {selectedComp.type === 'DSP_ADDER' && <option value="-">上: 入力 −</option>}
+                    <option value="out">上: 出力</option>
+                    <option value="none">上: なし</option>
+                  </select>
+                  <select
+                    className="select-input"
+                    value={selectedComp.props.sumBottomSign ?? '+'}
+                    onChange={(e) =>
+                      onUpdateComponent(
+                        selectedComp.id,
+                        {},
+                        { sumBottomSign: e.target.value as SumPortSign },
+                      )
+                    }
+                    title="下端子の役割"
+                  >
+                    <option value="+">
+                      {selectedComp.type === 'DSP_ADDER' ? '下: 入力 +' : '下: 入力'}
+                    </option>
+                    {selectedComp.type === 'DSP_ADDER' && <option value="-">下: 入力 −</option>}
+                    <option value="out">下: 出力</option>
+                    <option value="none">下: なし</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {selectedComp.type === 'RTL_MUX' && (
+              <div className="field-stack">
+                <label>入力数</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.muxInputs === 4 ? '4' : '2'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { muxInputs: Number(e.target.value) as 2 | 4 },
+                    )
+                  }
+                >
+                  <option value="2">2:1 MUX</option>
+                  <option value="4">4:1 MUX</option>
+                </select>
+                <label>選択線 (SEL) の位置</label>
+                <select
+                  className="select-input"
+                  value={selectedComp.props.muxSelSide ?? 'bottom'}
+                  onChange={(e) =>
+                    onUpdateComponent(
+                      selectedComp.id,
+                      {},
+                      { muxSelSide: e.target.value as 'bottom' | 'top' },
+                    )
+                  }
+                >
+                  <option value="bottom">下辺</option>
+                  <option value="top">上辺</option>
+                </select>
+              </div>
+            )}
+
+            {selectedComp.type === 'RTL_REG' && (
+              <div className="field-stack">
+                <label>追加端子</label>
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedComp.props.regShowQn)}
+                    onChange={(e) =>
+                      onUpdateComponent(selectedComp.id, {}, { regShowQn: e.target.checked })
+                    }
+                  />
+                  反転出力 (Q̄) を表示
+                </label>
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedComp.props.regShowReset)}
+                    onChange={(e) =>
+                      onUpdateComponent(selectedComp.id, {}, { regShowReset: e.target.checked })
+                    }
+                  />
+                  リセット端子 (R) を表示
+                </label>
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedComp.props.regShowEnable)}
+                    onChange={(e) =>
+                      onUpdateComponent(selectedComp.id, {}, { regShowEnable: e.target.checked })
+                    }
+                  />
+                  イネーブル端子 (EN) を表示
+                </label>
               </div>
             )}
 
