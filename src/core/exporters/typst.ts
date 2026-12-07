@@ -60,7 +60,13 @@ export function exportSheetToTypst(
     lines.push('  // Wires');
     for (const wire of sheet.wires) {
       if (wire.points.length < 2) continue;
-      lines.push(`  wire(${wire.points.map(pt).join(', ')})`);
+      const styleArg =
+        wire.lineStyle === 'dashed'
+          ? ', stroke: (dash: "dashed")'
+          : wire.lineStyle === 'dotted'
+            ? ', stroke: (dash: "dotted")'
+            : '';
+      lines.push(`  wire(${wire.points.map(pt).join(', ')}${styleArg})`);
       if (wire.netLabel?.trim()) {
         const mid = wire.points[Math.floor(wire.points.length / 2)];
         lines.push(

@@ -22,6 +22,7 @@ import {
   SymbolStandard,
   VccStyle,
   Wire,
+  WireLineStyle,
 } from '../core/types';
 
 interface InspectorPanelProps {
@@ -38,7 +39,10 @@ interface InspectorPanelProps {
   onReplaceComponent: (id: string, newType: ComponentType) => void;
   onRotateSelected: () => void;
   onFlipSelected: (axis: 'x' | 'y') => void;
-  onUpdateWire: (id: string, patch: Partial<Pick<Wire, 'netLabel' | 'arrow'>>) => void;
+  onUpdateWire: (
+    id: string | Iterable<string>,
+    patch: Partial<Pick<Wire, 'netLabel' | 'arrow' | 'lineStyle'>>,
+  ) => void;
   onRerouteWire: (wireId?: string) => void;
   onDeleteSelection: (keepWires?: boolean) => void;
   onRenameSheet: (sheetId: string, name: string) => void;
@@ -1008,6 +1012,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
 
             <div className="field-stack">
+              <label>線種 (実線 / 破線 / 点線)</label>
+              <select
+                className="select-input"
+                value={selectedWire.lineStyle ?? 'solid'}
+                onChange={(e) =>
+                  onUpdateWire(selectedWire.id, {
+                    lineStyle: e.target.value as WireLineStyle,
+                  })
+                }
+              >
+                <option value="solid">実線 (標準)</option>
+                <option value="dashed">破線 (省略・補助線)</option>
+                <option value="dotted">点線 (省略)</option>
+              </select>
+            </div>
+
+            <div className="field-stack">
               <label>電流・信号方向矢印</label>
               <select
                 className="select-input"
@@ -1054,6 +1075,31 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <FlipVertical2 size={13} /> 上下
               </button>
             </div>
+            {selectedWireIds.size > 0 && (
+              <div className="field-stack">
+                <label>選択中の配線の線種を一括変更</label>
+                <div className="btn-row-3">
+                  <button
+                    className="mini-btn"
+                    onClick={() => onUpdateWire(selectedWireIds, { lineStyle: 'solid' })}
+                  >
+                    実線
+                  </button>
+                  <button
+                    className="mini-btn"
+                    onClick={() => onUpdateWire(selectedWireIds, { lineStyle: 'dashed' })}
+                  >
+                    破線
+                  </button>
+                  <button
+                    className="mini-btn"
+                    onClick={() => onUpdateWire(selectedWireIds, { lineStyle: 'dotted' })}
+                  >
+                    点線
+                  </button>
+                </div>
+              </div>
+            )}
             <button className="mini-btn danger-btn" onClick={() => onDeleteSelection(false)}>
               <Trash2 size={13} /> 選択をすべて削除
             </button>

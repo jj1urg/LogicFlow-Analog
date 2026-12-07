@@ -186,6 +186,7 @@ export type SumPortSign = '+' | '-' | 'out' | 'none';
 export type MosfetStyle = 'discrete' | 'ic-4pin' | 'ic-3pin' | 'ic-digital';
 export type MosfetCircleMode = 'auto' | 'show' | 'hide';
 export type VccStyle = 'bar' | 'bar-circle' | 'arrow' | 'circle';
+export type WireLineStyle = 'solid' | 'dashed' | 'dotted';
 export type ExportAspectRatio = 'auto' | '16:9' | '4:3' | '3:2' | '1:1' | '4:5' | '3:4' | 'custom';
 export type ExportAspectFitMode = 'contain' | 'crop';
 
@@ -250,6 +251,7 @@ export interface Wire {
   netLabel?: string;
   manual?: boolean;
   arrow?: 'none' | 'forward' | 'backward';
+  lineStyle?: WireLineStyle;
 }
 
 export interface SheetDocument {

@@ -5,13 +5,14 @@ import {
   FlipVertical2,
   Grid,
   Maximize2,
+  MoreHorizontal,
   RefreshCw,
   RotateCw,
   Tag,
   Trash2,
 } from 'lucide-react';
 import { COMPONENT_CATALOG, getCompatibleReplacementTypes } from '../core/catalog';
-import { ComponentInstance, ComponentType, Wire } from '../core/types';
+import { ComponentInstance, ComponentType, Wire, WireLineStyle } from '../core/types';
 
 export interface ContextMenuState {
   x: number;
@@ -34,6 +35,7 @@ interface ContextMenuProps {
   onDelete: (keepWires?: boolean) => void;
   onReplaceComponent: (componentId: string, newType: ComponentType) => void;
   onEditWireLabel: (wire: Wire) => void;
+  onSetWireLineStyle: (wireId: string, lineStyle: WireLineStyle) => void;
   onRerouteWire: (wireId?: string) => void;
   onAlignToGrid: () => void;
   onFitView: () => void;
@@ -51,6 +53,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onDelete,
   onReplaceComponent,
   onEditWireLabel,
+  onSetWireLineStyle,
   onRerouteWire,
   onAlignToGrid,
   onFitView,
@@ -142,6 +145,20 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             )}
           >
             <Tag size={14} /> <span>ネットラベルを編集</span> <kbd>L</kbd>
+          </button>
+          <button
+            className="context-item"
+            onClick={act(() => {
+              if (menu.target.kind !== 'wire') return;
+              const next: WireLineStyle =
+                menu.target.wire.lineStyle === 'dashed' ? 'solid' : 'dashed';
+              onSetWireLineStyle(menu.target.wire.id, next);
+            })}
+          >
+            <MoreHorizontal size={14} />{' '}
+            <span>
+              {menu.target.wire.lineStyle === 'dashed' ? '実線に戻す' : '破線 (省略) に切替'}
+            </span>
           </button>
           <button
             className="context-item"

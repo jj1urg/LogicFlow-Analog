@@ -60,12 +60,14 @@ export function exportSheetToCircuiTikz(
     for (const wire of sheet.wires) {
       if (wire.points.length < 2) continue;
       const pathStr = wire.points.map(pt).join(' -- ');
+      const lineStyleOpt =
+        wire.lineStyle === 'dashed' ? '[dashed]' : wire.lineStyle === 'dotted' ? '[dotted]' : '';
       if (wire.netLabel?.trim()) {
         const mid = wire.points[Math.floor(wire.points.length / 2)];
-        lines.push(`  \\draw ${pathStr};`);
+        lines.push(`  \\draw${lineStyleOpt} ${pathStr};`);
         lines.push(`  \\node[above] at ${pt(mid)} {${formatLabelForLatex(wire.netLabel)}};`);
       } else {
-        lines.push(`  \\draw ${pathStr};`);
+        lines.push(`  \\draw${lineStyleOpt} ${pathStr};`);
       }
     }
   }

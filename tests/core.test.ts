@@ -885,6 +885,54 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
       expect(typ).toContain('variant: "ieee"');
     }
   });
+
+  it('exports dashed and dotted wire line styles consistently to SVG, CircuiTikZ, and Typst', () => {
+    const sheet: SheetDocument = {
+      id: 'sheet_dashed',
+      name: 'Dashed Wires',
+      components: [],
+      wires: [
+        {
+          id: 'w_solid',
+          points: [
+            { x: 0, y: 0 },
+            { x: 80, y: 0 },
+          ],
+        },
+        {
+          id: 'w_dashed',
+          lineStyle: 'dashed',
+          points: [
+            { x: 0, y: 40 },
+            { x: 80, y: 40 },
+          ],
+        },
+        {
+          id: 'w_dotted',
+          lineStyle: 'dotted',
+          points: [
+            { x: 0, y: 80 },
+            { x: 80, y: 80 },
+          ],
+        },
+      ],
+    };
+
+    const svg = exportSheetToSvg(sheet, { standard: 'iec' });
+    expect(svg).toContain('stroke-linecap="square" />');
+    expect(svg).toContain('stroke-linecap="butt" stroke-dasharray="6 5" />');
+    expect(svg).toContain('stroke-linecap="round" stroke-dasharray="0.5 5.5" />');
+
+    const tex = exportSheetToCircuiTikz(sheet, { standard: 'iec' });
+    expect(tex).toContain('\\draw (0, 2) -- (2, 2);');
+    expect(tex).toContain('\\draw[dashed] (0, 1) -- (2, 1);');
+    expect(tex).toContain('\\draw[dotted] (0, 0) -- (2, 0);');
+
+    const typ = exportSheetToTypst(sheet, { standard: 'iec' });
+    expect(typ).toContain('wire((0, 2), (2, 2))');
+    expect(typ).toContain('wire((0, 1), (2, 1), stroke: (dash: "dashed"))');
+    expect(typ).toContain('wire((0, 0), (2, 0), stroke: (dash: "dotted"))');
+  });
 });
 
 describe('Touch & Trackpad Inertia Kinematics', () => {

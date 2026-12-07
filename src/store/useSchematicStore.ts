@@ -496,6 +496,9 @@ export function useSchematicStore() {
             wire.from = firstPin;
             wire.to = secondPin;
             if (!wire.netLabel && other.netLabel) wire.netLabel = other.netLabel;
+            if ((!wire.lineStyle || wire.lineStyle === 'solid') && other.lineStyle) {
+              wire.lineStyle = other.lineStyle;
+            }
             sheet.wires.splice(otherIdx, 1);
             return;
           }
@@ -529,14 +532,20 @@ export function useSchematicStore() {
   );
 
   const updateWire = useCallback(
-    (wireId: string, patch: Partial<Pick<Wire, 'netLabel' | 'arrow'>>) => {
+    (
+      wireId: string | Iterable<string>,
+      patch: Partial<Pick<Wire, 'netLabel' | 'arrow' | 'lineStyle'>>,
+    ) => {
       mutateProject((d) => {
         if (!d.activeSheetId) return;
         const sheet = d.sheets[d.activeSheetId];
         if (!sheet) return;
-        const w = sheet.wires.find((x) => x.id === wireId);
-        if (!w) return;
-        Object.assign(w, patch);
+        const targetIds = typeof wireId === 'string' ? new Set([wireId]) : new Set(wireId);
+        for (const w of sheet.wires) {
+          if (targetIds.has(w.id)) {
+            Object.assign(w, patch);
+          }
+        }
       });
     },
     [mutateProject],

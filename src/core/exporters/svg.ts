@@ -205,8 +205,17 @@ function wireToSvg(
     cmds.push(`L ${fmt(b.x)} ${fmt(b.y)}`);
   }
 
+  const lineCap =
+    wire.lineStyle === 'dashed' ? 'butt' : wire.lineStyle === 'dotted' ? 'round' : 'square';
+  const dashAttr =
+    wire.lineStyle === 'dashed'
+      ? ' stroke-dasharray="6 5"'
+      : wire.lineStyle === 'dotted'
+        ? ' stroke-dasharray="0.5 5.5"'
+        : '';
+
   const parts: string[] = [
-    `<path d="${cmds.join(' ')}" fill="none" stroke="${strokeColor}" stroke-width="${fmt(strokeWidth)}" stroke-linejoin="miter" stroke-linecap="square" />`,
+    `<path d="${cmds.join(' ')}" fill="none" stroke="${strokeColor}" stroke-width="${fmt(strokeWidth)}" stroke-linejoin="miter" stroke-linecap="${lineCap}"${dashAttr} />`,
   ];
 
   if (wire.arrow && wire.arrow !== 'none') {

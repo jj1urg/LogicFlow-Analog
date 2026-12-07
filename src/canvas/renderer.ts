@@ -379,7 +379,15 @@ function drawWirePath(
   ctx.strokeStyle = strokeColor;
   ctx.lineWidth = lineWidth;
   ctx.lineJoin = 'miter'; // Crisp 90-degree corners per standard electrical schematics
-  ctx.lineCap = 'square';
+  if (wire.lineStyle === 'dashed') {
+    ctx.lineCap = 'butt';
+    ctx.setLineDash([6, 5]);
+  } else if (wire.lineStyle === 'dotted') {
+    ctx.lineCap = 'round';
+    ctx.setLineDash([0.5, 5.5]);
+  } else {
+    ctx.lineCap = 'square';
+  }
   ctx.beginPath();
 
   const HOP_R = 5.5;
@@ -409,6 +417,7 @@ function drawWirePath(
     ctx.lineTo(b.x, b.y);
   }
   ctx.stroke();
+  ctx.setLineDash([]);
 
   // Optional current arrow on longest segment
   if (wire.arrow && wire.arrow !== 'none') {

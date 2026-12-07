@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-12-08 — v0.7-r0.0 配線の線種切替（実線 / 破線 / 点線）に対応
+
+### 実施内容
+
+- **配線の破線・点線表示（省略・補助線表現）を追加** (`src/core/types.ts`, `src/canvas/renderer.ts`, `src/store/useSchematicStore.ts`):
+  - `Wire` に `lineStyle?: 'solid' | 'dashed' | 'dotted'` を追加し、90° 角ばった直交配線を維持したまま省略表示の破線・点線を描画できるようにしました。
+  - 複数配線の同時選択時の一括変更（1 回の Undo で戻せるトランザクション）や、フローティング配線の結合時の線種引き継ぎにも対応しています。
+- **インスペクタ・右クリックメニュー操作 UI** (`src/components/InspectorPanel.tsx`, `src/components/ContextMenu.tsx`, `src/App.tsx`):
+  - 配線プロパティに「線種 (実線 / 破線 / 点線)」セレクトを追加し、複数選択時には「実線 / 破線 / 点線」の一括切替ボタンを表示します。
+  - 配線右クリックメニューにも「破線 (省略) に切替 / 実線に戻す」を追加しました。
+- **SVG / CircuiTikZ / Typst 出力およびテスト対応** (`src/core/exporters/svg.ts`, `src/core/exporters/circuitikz.ts`, `src/core/exporters/typst.ts`, `tests/core.test.ts`, `docs/features.md`):
+  - SVG (`stroke-dasharray`), CircuiTikZ (`\draw[dashed]` / `\draw[dotted]`), Typst (`stroke: (dash: "dashed" | "dotted")`) の全出力形式に一貫反映し、ユニットテストを追加しました。
+
 ## 2026-12-07 — v0.6-r1.0 加算器 (`⊕`) の全面クロス描画化および出力辺の常時表示改善
 
 ### 実施内容

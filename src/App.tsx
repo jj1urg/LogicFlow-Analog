@@ -601,6 +601,7 @@ export const App: React.FC = () => {
           onDelete={(keepWires) => store.deleteSelection(undefined, undefined, keepWires)}
           onReplaceComponent={store.replaceComponent}
           onEditWireLabel={handleQuickEditWireLabel}
+          onSetWireLineStyle={(wireId, lineStyle) => store.updateWire(wireId, { lineStyle })}
           onRerouteWire={store.rerouteWire}
           onAlignToGrid={store.alignToGrid}
           onFitView={() => setFitTrigger((n) => n + 1)}
