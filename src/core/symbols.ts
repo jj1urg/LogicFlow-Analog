@@ -1256,7 +1256,7 @@ export function buildSymbolPrimitives(
 
       const hasAnyConnected = Boolean(connectedPinIds && connectedPinIds.size > 0);
       const activePorts = ports.filter((p) => {
-        if (hasAnyConnected) return connectedPinIds!.has(p.id);
+        if (hasAnyConnected) return connectedPinIds!.has(p.id) || p.sign === 'out';
         return p.sign !== 'none';
       });
 
@@ -1275,10 +1275,9 @@ export function buildSymbolPrimitives(
         prims.push({ kind: 'line', x1: -d, y1: -d, x2: d, y2: d, widthScale: 1.05 });
         prims.push({ kind: 'line', x1: d, y1: -d, x2: -d, y2: d, widthScale: 1.05 });
       } else {
-        // Adder: crisp centered plus sign (⊕)
-        const h = 6.8;
-        prims.push({ kind: 'line', x1: -h, y1: 0, x2: h, y2: 0, widthScale: 1.15 });
-        prims.push({ kind: 'line', x1: 0, y1: -h, x2: 0, y2: h, widthScale: 1.15 });
+        // Adder: full-diameter plus cross (⊕) reaching the circle rim, matching multiplier (⊗)
+        prims.push({ kind: 'line', x1: -r, y1: 0, x2: r, y2: 0, widthScale: 1.05 });
+        prims.push({ kind: 'line', x1: 0, y1: -r, x2: 0, y2: r, widthScale: 1.05 });
         // Optional outside minus bars on subtracted inputs
         const half = 4.4;
         for (const p of activePorts) {
@@ -1568,7 +1567,7 @@ export function buildSymbolPrimitives(
       const hasAnyConnected = Boolean(connectedPinIds && connectedPinIds.size > 0);
       const activePorts = ports.filter((p) => {
         if (hasAnyConnected) {
-          return connectedPinIds!.has(p.id);
+          return connectedPinIds!.has(p.id) || p.sign === 'out';
         }
         // When detached (e.g. palette preview or freshly dropped), show configured active ports only
         return p.sign !== 'none';

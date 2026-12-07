@@ -368,14 +368,21 @@ describe('Symbol Standards (IEC / IEEE / JIS-legacy)', () => {
       value: '',
       props: { sumLeftSign: '+', sumBottomSign: '-', sumRightSign: 'out', sumTopSign: 'none' },
     };
-    const addPrims = buildSymbolPrimitives(adder, 'iec', new Set(['left', 'bottom', 'right']));
+    const addPrims = buildSymbolPrimitives(adder, 'iec', new Set(['left']));
+    // Unconnected top/bottom inputs are hidden, while configured output lead ('right') stays visible
     expect(addPrims.some((p) => p.kind === 'line' && p.x1 === 0 && p.y1 === -40)).toBe(false);
+    expect(addPrims.some((p) => p.kind === 'line' && p.x1 === 40 && p.y1 === 0)).toBe(true);
     expect(addPrims.some((p) => p.kind === 'circle' && p.r === 14)).toBe(true);
+    // Full-diameter '+' cross reaching the circle rim (-14..+14)
     expect(
-      addPrims.some((p) => p.kind === 'line' && p.y1 === 0 && p.y2 === 0 && p.x1 < 0 && p.x2 > 0),
+      addPrims.some(
+        (p) => p.kind === 'line' && p.y1 === 0 && p.y2 === 0 && p.x1 === -14 && p.x2 === 14,
+      ),
     ).toBe(true);
     expect(
-      addPrims.some((p) => p.kind === 'line' && p.x1 === 0 && p.x2 === 0 && p.y1 < 0 && p.y2 > 0),
+      addPrims.some(
+        (p) => p.kind === 'line' && p.x1 === 0 && p.x2 === 0 && p.y1 === -14 && p.y2 === 14,
+      ),
     ).toBe(true);
 
     // DSP Multiplier (⊗) draws diagonal cross and respects arrow toggle

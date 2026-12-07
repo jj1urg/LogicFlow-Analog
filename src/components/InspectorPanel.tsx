@@ -655,7 +655,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                   入力辺に矢印を表示
                 </label>
-                <label>各辺の役割 (未接続辺は自動非表示)</label>
+                <label>各辺の役割 (未接続の入力辺は自動非表示)</label>
                 <div className="btn-row-2">
                   <select
                     className="select-input"
@@ -836,7 +836,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                   入力辺に矢印を表示
                 </label>
-                <label>各辺の役割・極性 (未接続辺は自動非表示)</label>
+                <label>各辺の役割・極性 (未接続の入力辺は自動非表示)</label>
                 <div className="btn-row-2">
                   <select
                     className="select-input"
