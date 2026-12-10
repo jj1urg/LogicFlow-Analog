@@ -83,3 +83,9 @@ Canvas 2D 画面表示と出版用 SVG 出力の見た目が 1px も乖離しな
 
 - LogicFlow の A* 障害物回避・重なり回避・同一ネット幹線共有ルータを継承しつつ、電気回路図の慣例に従い **配線の曲がり角は角ばったシャープな 90° 角（`lineJoin = 'miter'`）** で描画・出力します。
 - 非接続の直交交差については、レポート・教科書の流儀に合わせて **「そのまま交差（直交）」** と **「ブリッジ（半円ホップ）」** をプロジェクト設定およびエクスポート設定で切り替え可能です。
+
+## 5. SchaltFlow Hub クラウド同期 (`src/core/cloudSync.ts`, `src/store/useCloudSync.ts`, `src/components/CloudSyncUi.tsx`)
+
+- **Local-First 原則**: 未ログイン・オフライン・スタンドアロン開発時でも `/api/me` を安全に処理し、`localStorage`（`schaltflow-analog:*`）で完全動作します。
+- **自動同期と楽観的ロック**: `?project=<id>` からの読込、2.5 秒デバウンス自動保存（`PUT /api/projects/:id` + `expectedRevision`）、オフライン時 `dirty` 保持＆オンライン復帰時自動リトライ、タブ復帰時（`visibilitychange`）のリビジョン差分チェックを備えます。
+- **競合解決 (409 Conflict)**: 他端末でリビジョンが進んでいた場合は自動保存を停止し、「クラウド最新版を読込」「この端末で上書き」「別名でクラウドに新規保存」の 3 択モーダルを表示します。

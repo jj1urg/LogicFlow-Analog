@@ -36,7 +36,7 @@ function cloneProject(proj: ProjectDocument): ProjectDocument {
   return JSON.parse(JSON.stringify(proj)) as ProjectDocument;
 }
 
-function loadInitialProject(): ProjectDocument {
+function loadInitialProjectState(): { project: ProjectDocument; fromLocalStorage: boolean } {
   if (typeof window !== 'undefined') {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -45,8 +45,11 @@ function loadInitialProject(): ProjectDocument {
         if (parsed && parsed.sheets && Object.keys(parsed.sheets).length > 0) {
           const fallback = createSampleProject().settings;
           return {
-            ...parsed,
-            settings: { ...fallback, ...parsed.settings },
+            project: {
+              ...parsed,
+              settings: { ...fallback, ...parsed.settings },
+            },
+            fromLocalStorage: true,
           };
         }
       }
@@ -54,11 +57,18 @@ function loadInitialProject(): ProjectDocument {
       // ignore corrupted storage
     }
   }
-  return createSampleProject();
+  return { project: createSampleProject(), fromLocalStorage: false };
 }
 
 export function useSchematicStore() {
-  const [project, setProject] = useState<ProjectDocument>(loadInitialProject);
+  const initialStateRef = useRef<{ project: ProjectDocument; fromLocalStorage: boolean } | null>(
+    null,
+  );
+  if (!initialStateRef.current) {
+    initialStateRef.current = loadInitialProjectState();
+  }
+  const [project, setProject] = useState<ProjectDocument>(initialStateRef.current.project);
+  const hasInitialLocalWork = initialStateRef.current.fromLocalStorage;
   const [selectedComponentIds, setSelectedComponentIds] = useState<Set<string>>(() => new Set());
   const [selectedWireIds, setSelectedWireIds] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<string | null>(null);
@@ -737,6 +747,22 @@ export function useSchematicStore() {
     showToast('プロジェクト (.sfanalog.json) を保存しました');
   }, [project, showToast]);
 
+  const replaceProjectDocument = useCallback((nextDoc: ProjectDocument) => {
+    if (!nextDoc || !nextDoc.sheets || Object.keys(nextDoc.sheets).length === 0) {
+      throw new Error('有効な SchaltFlow Analog データ形式ではありません');
+    }
+    const defaults = createSampleProject().settings;
+    historyRef.current = [];
+    futureRef.current = [];
+    setHistoryTick((t) => t + 1);
+    setProject({
+      ...nextDoc,
+      settings: { ...defaults, ...nextDoc.settings },
+    });
+    setSelectedComponentIds(new Set());
+    setSelectedWireIds(new Set());
+  }, []);
+
   const loadProjectFromFile = useCallback(
     (file: File) => {
       const reader = new FileReader();
@@ -750,13 +776,7 @@ export function useSchematicStore() {
             );
             return;
           }
-          const defaults = createSampleProject().settings;
-          setProject({
-            ...parsed,
-            settings: { ...defaults, ...parsed.settings },
-          });
-          setSelectedComponentIds(new Set());
-          setSelectedWireIds(new Set());
+          replaceProjectDocument(parsed);
           showToast(`${file.name} を読み込みました`);
         } catch {
           showToast('JSON の読み込みに失敗しました');
@@ -764,7 +784,7 @@ export function useSchematicStore() {
       };
       reader.readAsText(file);
     },
-    [showToast],
+    [replaceProjectDocument, showToast],
   );
 
   const loadSamples = useCallback(() => {
@@ -780,6 +800,7 @@ export function useSchematicStore() {
 
   return {
     project,
+    hasInitialLocalWork,
     activeSheet,
     selectedComponentIds,
     setSelectedComponentIds,
@@ -816,6 +837,7 @@ export function useSchematicStore() {
     selectAll,
     alignToGrid,
     saveProjectToFile,
+    replaceProjectDocument,
     loadProjectFromFile,
     loadSamples,
   };

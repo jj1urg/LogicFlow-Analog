@@ -20,6 +20,7 @@ import { STANDARD_LABELS } from '../core/catalog';
 import { resolveOpenTabIds } from '../core/tabs';
 import { CrossingStyle, ProjectDocument, SymbolStandard } from '../core/types';
 import { APP_VERSION } from '../core/version';
+import { CloudSyncToolbarControls, CloudSyncToolbarProps, HubBackButton } from './CloudSyncUi';
 
 interface TopBarProps {
   project: ProjectDocument;
@@ -44,6 +45,7 @@ interface TopBarProps {
   onOpenShortcuts: () => void;
   onOpenFeedback: () => void;
   onLoadSamples: () => void;
+  cloudSync: CloudSyncToolbarProps;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -69,6 +71,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenShortcuts,
   onOpenFeedback,
   onLoadSamples,
+  cloudSync,
 }) => {
   const openFileRef = useRef<HTMLInputElement>(null);
   const [dragTabId, setDragTabId] = useState<string | null>(null);
@@ -94,6 +97,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="topbar-row main-toolbar">
         {/* Brand + Project Name */}
         <div className="toolbar-group brand-group">
+          <HubBackButton />
           <div className="brand-logo" title={`SchaltFlow Analog ${APP_VERSION.full}`}>
             <Activity size={18} className="accent-amber" />
             <span className="brand-logo-text">
@@ -111,11 +115,15 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Standard Selector + Paper/Dark + Crossing + Route Mode */}
         <div className="toolbar-group">
-          <label className="select-pill" title="回路記号の標準規格 (IEC/JIS・IEEE/ANSI・旧JIS)">
+          <label
+            className="select-pill"
+            data-tooltip="回路記号の標準規格 (IEC/JIS・IEEE/ANSI・旧JIS)"
+          >
             <span>規格</span>
             <select
               value={settings.standard}
               onChange={(e) => onChangeStandard(e.target.value as SymbolStandard)}
+              aria-label="回路記号の標準規格"
             >
               {(Object.keys(STANDARD_LABELS) as SymbolStandard[]).map((k) => (
                 <option key={k} value={k}>
@@ -126,28 +134,37 @@ export const TopBar: React.FC<TopBarProps> = ({
           </label>
 
           <button
-            className={`pill-btn ${settings.canvasTheme === 'paper' ? 'active-amber' : ''}`}
+            className={`icon-btn ${settings.canvasTheme === 'paper' ? 'active-amber' : ''}`}
             onClick={onToggleCanvasTheme}
-            title="キャンバス背景を紙面(白) / ダークで切替"
+            data-tooltip={
+              settings.canvasTheme === 'paper'
+                ? '背景: 紙面 (白)（クリックでダークへ切替）'
+                : '背景: ダーク（クリックで紙面 (白) へ切替）'
+            }
+            aria-label="キャンバス背景を紙面(白) / ダークで切替"
           >
-            {settings.canvasTheme === 'paper' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{settings.canvasTheme === 'paper' ? '紙面 (白)' : 'ダーク'}</span>
+            {settings.canvasTheme === 'paper' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
           <button
-            className={`pill-btn ${settings.routeMode === 'grid' ? 'active-blue' : ''}`}
+            className={`icon-btn ${settings.routeMode === 'grid' ? 'active-blue' : 'active-purple'}`}
             onClick={onToggleRouteMode}
-            title="配線モード切替: グリッド直交自動配線 / 自由配線 (G)"
+            data-tooltip={
+              settings.routeMode === 'grid'
+                ? '配線: 直交グリッド自動配線（G で自由配線へ切替）'
+                : '配線: 自由配線（G で直交グリッドへ切替）'
+            }
+            aria-label={settings.routeMode === 'grid' ? '直交グリッド配線' : '自由配線'}
           >
-            {settings.routeMode === 'grid' ? <Grid size={14} /> : <Spline size={14} />}
-            <span>{settings.routeMode === 'grid' ? '直交グリッド' : '自由配線'}</span>
+            {settings.routeMode === 'grid' ? <Grid size={15} /> : <Spline size={15} />}
           </button>
 
-          <label className="select-pill" title="非接続の直交配線交差の表現">
+          <label className="select-pill" data-tooltip="非接続の直交配線交差の表現">
             <span>交差</span>
             <select
               value={settings.crossingStyle}
               onChange={(e) => onToggleCrossingStyle(e.target.value as CrossingStyle)}
+              aria-label="非接続の直交配線交差の表現"
             >
               <option value="straight">直交 (標準)</option>
               <option value="bridge">ブリッジ (弧)</option>
@@ -157,21 +174,25 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             className={`icon-btn ${settings.showGrid ? 'active-blue' : ''}`}
             onClick={onToggleGrid}
-            title="グリッド点の表示切替"
+            data-tooltip={
+              settings.showGrid
+                ? 'グリッド点: 表示中（クリックで非表示）'
+                : 'グリッド点: 非表示（クリックで表示）'
+            }
+            aria-label="グリッド点の表示切替"
           >
             <Grid size={15} />
           </button>
         </div>
 
-        <div className="divider" />
-
-        {/* Undo / Redo */}
-        <div className="toolbar-group">
+        {/* Right History, File, Export, Cloud & Utility Actions (matches Logic order) */}
+        <div className="toolbar-group right-group">
           <button
             className="icon-btn"
             onClick={onUndo}
             disabled={!canUndo}
-            title="元に戻す (Ctrl+Z)"
+            data-tooltip="元に戻す (Ctrl+Z)"
+            aria-label="元に戻す"
           >
             <Undo2 size={15} />
           </button>
@@ -179,31 +200,29 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="icon-btn"
             onClick={onRedo}
             disabled={!canRedo}
-            title="やり直す (Ctrl+Y)"
+            data-tooltip="やり直す (Ctrl+Y)"
+            aria-label="やり直す"
           >
             <Redo2 size={15} />
           </button>
-        </div>
 
-        {/* Right File & Publication Export Actions */}
-        <div className="toolbar-group right-group">
-          <button className="pill-btn" onClick={onLoadSamples} title="サンプル回路集を読み込む">
-            <Sparkles size={14} />
-            <span>サンプル</span>
+          <div className="divider" />
+
+          <button
+            className="icon-btn"
+            onClick={() => openFileRef.current?.click()}
+            data-tooltip="プロジェクトを開く (.sfanalog.json / .lacirc.json)"
+            aria-label="プロジェクトを開く"
+          >
+            <FolderOpen size={15} />
           </button>
           <button
             className="icon-btn"
             onClick={onSaveProject}
-            title="プロジェクト保存 (.sfanalog.json)"
+            data-tooltip="プロジェクトをJSON保存 (.sfanalog.json)"
+            aria-label="プロジェクト保存"
           >
             <Save size={15} />
-          </button>
-          <button
-            className="icon-btn"
-            onClick={() => openFileRef.current?.click()}
-            title="プロジェクト読込 (.sfanalog.json / .lacirc.json)"
-          >
-            <FolderOpen size={15} />
           </button>
           <input
             ref={openFileRef}
@@ -217,28 +236,47 @@ export const TopBar: React.FC<TopBarProps> = ({
             }}
           />
 
+          <div className="divider" />
+
           <button
-            className="pill-btn primary-export-btn"
+            className="icon-btn primary-export-btn"
             onClick={onOpenExport}
-            title="SVG / PNG / LaTeX (CircuiTikZ) / Typst 出力 (E)"
+            data-tooltip="SVG / PNG / LaTeX (CircuiTikZ) / Typst 出力 (E)"
+            aria-label="SVG / TeX / Typst 出力"
           >
-            <Download size={14} />
-            <span>SVG / TeX / Typst 出力</span>
+            <Download size={15} />
           </button>
+
+          <div className="divider" />
+
+          <CloudSyncToolbarControls {...cloudSync} />
+
+          <div className="divider" />
 
           <button
             className="icon-btn"
+            onClick={onLoadSamples}
+            data-tooltip="サンプル回路集を読み込む"
+            data-tooltip-align="right"
+            aria-label="サンプル回路集を読み込む"
+          >
+            <Sparkles size={15} />
+          </button>
+          <button
+            className="icon-btn"
             onClick={onOpenFeedback}
-            title="フィードバック・不具合報告 (GitHub Issue)"
+            data-tooltip="フィードバック・不具合報告 (GitHub Issue)"
+            data-tooltip-align="right"
             aria-label="フィードバック・不具合報告 (GitHub Issue)"
           >
             <MessageSquarePlus size={15} />
           </button>
-
           <button
             className="icon-btn"
             onClick={onOpenShortcuts}
-            title="操作ガイド・ショートカット (?)"
+            data-tooltip="操作ガイド・ショートカット (?)"
+            data-tooltip-align="right"
+            aria-label="操作ガイド・ショートカット"
           >
             <HelpCircle size={15} />
           </button>

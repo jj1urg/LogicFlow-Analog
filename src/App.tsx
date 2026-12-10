@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, Layers, PanelLeft, PanelRight, Plus } from 'lucide-react';
 import { hitTestComponent, screenToWorld, Viewport } from './canvas/hitTest';
 import { renderComponentDragPreview } from './canvas/renderer';
+import { CloudConflictModal, CloudImportPromptModal } from './components/CloudSyncUi';
 import { ComponentPalette, DragComponentPayload } from './components/ComponentPalette';
 import { ContextMenu, ContextMenuState } from './components/ContextMenu';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -10,8 +11,16 @@ import { SchematicCanvas } from './components/SchematicCanvas';
 import { TopBar } from './components/TopBar';
 import { COMPONENT_CATALOG, GRID_SIZE, snapToGrid } from './core/catalog';
 import { buildFeedbackIssueUrl } from './core/feedback';
-import { CanvasTheme, ComponentInstance, ComponentType, SymbolStandard, Wire } from './core/types';
+import {
+  CanvasTheme,
+  ComponentInstance,
+  ComponentType,
+  ProjectDocument,
+  SymbolStandard,
+  Wire,
+} from './core/types';
 import { APP_VERSION } from './core/version';
+import { useCloudSync } from './store/useCloudSync';
 import { useSchematicStore } from './store/useSchematicStore';
 
 const LEFT_SIDEBAR_MIN_W = 248;
@@ -94,6 +103,38 @@ export const App: React.FC = () => {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showConflictModal, setShowConflictModal] = useState(false);
+
+  const cloudSync = useCloudSync<ProjectDocument>({
+    appType: 'analog',
+    storageNamespace: 'schaltflow-analog',
+    project,
+    projectName: project.name,
+    hasInitialLocalWork: store.hasInitialLocalWork,
+    onApplyRemoteProject: (remoteDoc) => {
+      try {
+        store.replaceProjectDocument(remoteDoc);
+      } catch (err) {
+        store.showToast(
+          err instanceof Error ? err.message : 'クラウドデータの読み込みに失敗しました',
+        );
+      }
+    },
+    onNotify: store.showToast,
+  });
+
+  const conflictRef = useRef<string | null>(null);
+  useEffect(() => {
+    const c = cloudSync.syncState.conflict;
+    const key = c ? `${c.projectId}:${c.serverProject.revision}` : null;
+    if (key && key !== conflictRef.current) {
+      conflictRef.current = key;
+      setShowConflictModal(true);
+    } else if (!key) {
+      conflictRef.current = null;
+      setShowConflictModal(false);
+    }
+  }, [cloudSync.syncState.conflict]);
 
   const [draggingComp, setDraggingComp] = useState<DragComponentPayload | null>(null);
   const [dragCursor, setDragCursor] = useState<{ x: number; y: number } | null>(null);
@@ -399,7 +440,10 @@ export const App: React.FC = () => {
         onToggleCrossingStyle={(crossingStyle) => store.updateSettings({ crossingStyle })}
         onToggleGrid={() => store.updateSettings({ showGrid: !project.settings.showGrid })}
         onSaveProject={store.saveProjectToFile}
-        onLoadProjectFile={store.loadProjectFromFile}
+        onLoadProjectFile={(file) => {
+          cloudSync.detachToLocal();
+          store.loadProjectFromFile(file);
+        }}
         onOpenExport={() => {
           if (activeSheet) setShowExportModal(true);
         }}
@@ -422,7 +466,25 @@ export const App: React.FC = () => {
           });
           window.open(url, '_blank', 'noopener,noreferrer');
         }}
-        onLoadSamples={store.loadSamples}
+        onLoadSamples={() => {
+          cloudSync.detachToLocal();
+          store.loadSamples();
+        }}
+        cloudSync={{
+          authChecked: cloudSync.authChecked,
+          user: cloudSync.user,
+          quota: cloudSync.quota,
+          syncState: cloudSync.syncState,
+          cloudProjects: cloudSync.cloudProjects,
+          loadingCloudList: cloudSync.loadingCloudList,
+          busyAction: cloudSync.busyAction,
+          onRefreshCloudProjects: () => void cloudSync.refreshCloudProjects(),
+          onSaveToCloudNow: () => void cloudSync.saveToCloudNow(),
+          onSaveAsNewCloudProject: () => void cloudSync.saveAsNewCloudProject(),
+          onOpenCloudProject: (id) => void cloudSync.openCloudProject(id),
+          onOpenConflictModal: () => setShowConflictModal(true),
+          onSignOut: () => void cloudSync.signOut(),
+        }}
       />
 
       <main className="workspace-main">
@@ -638,6 +700,26 @@ export const App: React.FC = () => {
         />
       )}
       {showShortcutsModal && <ShortcutsModal onClose={() => setShowShortcutsModal(false)} />}
+
+      {showConflictModal && cloudSync.syncState.conflict && (
+        <CloudConflictModal
+          conflict={cloudSync.syncState.conflict}
+          currentProjectName={project.name}
+          busy={cloudSync.busyAction}
+          onResolve={(choice, newName) => void cloudSync.resolveConflict(choice, newName)}
+          onClose={() => setShowConflictModal(false)}
+        />
+      )}
+
+      {cloudSync.showImportPrompt && cloudSync.user && (
+        <CloudImportPromptModal
+          projectName={project.name}
+          userName={cloudSync.user.name}
+          busy={cloudSync.busyAction}
+          onConfirmImport={() => void cloudSync.confirmImportToCloud()}
+          onDismiss={cloudSync.dismissImportPrompt}
+        />
+      )}
 
       {/* Toast */}
       {store.toast && <div className="toast-pill">{store.toast}</div>}
