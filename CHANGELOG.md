@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-10 — v0.8-r0.1 OGP プレビュー画像 (`og-image.png`) を SchaltFlow Analog デザインへ刷新
+
+### 実施内容
+
+- **OGP プレビュー画像の刷新** (`public/og-image.png`, `index.html`):
+  - ブランド表記を `SchaltFlow Analog`、ウィンドウタイトルを `inverting_amp.sfanalog • IEC / JIS` へ刷新した 1200×630 24-bit RGB sRGB PNG へ差し替え、`og:image` / `twitter:image` のキャッシュバスト (`?v=3`) を更新しました。
+
 ## 2026-12-10 — v0.8-r0.0 SchaltFlow Analog リブランド・`/analog/` サブパス配信対応・`.sfanalog.json` 拡張子・GitHub Issue フィードバック導線追加
 
 ### 実施内容
