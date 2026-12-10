@@ -1,9 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "logicflow-analog",
-  "compatibility_date": "2026-11-01",
+  "name": "schaltflow-analog",
+  "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
+    "base_path": "/analog",
     "not_found_handling": "single-page-application",
   },
   "previews": {},

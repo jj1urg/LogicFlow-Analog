@@ -1,14 +1,17 @@
 {
-  "name": "LogicFlow Analog",
-  "short_name": "LF Analog",
+  "id": "/analog/",
+  "name": "SchaltFlow Analog — Publication-Quality Schematic Editor",
+  "short_name": "SF Analog",
   "description": "Publication-quality GUI electrical & electronic schematic editor with JIS/IEC/IEEE symbols and SVG/CircuiTikZ/Typst export",
-  "start_url": "/",
+  "start_url": "/analog/",
+  "scope": "/analog/",
   "display": "standalone",
   "background_color": "#070b14",
   "theme_color": "#0b1120",
+  "lang": "ja",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/analog/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

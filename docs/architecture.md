@@ -1,6 +1,6 @@
 ---
 type: architecture
-title: LogicFlow Analog アーキテクチャ設計書
+title: SchaltFlow Analog アーキテクチャ設計書
 description: 技術選定、ディレクトリ構成、規格対応記号システム、A* 直交ルータ、SVG/CircuiTikZ/Typst 出力、Cloudflare Workers 配信構成
 tags: [architecture, schematic, routing, svg, circuitikz, typst, cloudflare-workers]
 generated:
@@ -8,22 +8,22 @@ generated:
   at: 2026-12-03T23:59:00+09:00
 ---
 
-# LogicFlow Analog アーキテクチャ設計書
+# SchaltFlow Analog アーキテクチャ設計書
 
 ## 1. 技術選定と構成方針
 
-| レイヤー          | 採用技術                                            | 採用理由                                                                                             |
-| ----------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| ツールチェーン    | **Vite+ (`vite-plus` / `vp`)**                      | Vite 8 + Vitest + Oxlint + Oxfmt を単一 CLI で統合（LogicFlow と同一ツールチェーン）                 |
-| フロントエンド UI | React 19 + TypeScript                               | LogicFlow と共通の操作感・モダン UI クローム、静的バンドルで Cloudflare Workers へ即時デプロイ可能   |
-| キャンバス描画    | HTML5 Canvas 2D (High-DPI 対応)                     | 高速 60fps インタラクティブ編集、紙面（白）／ダークテーマ即切替、JIS/IEC/IEEE 規格記号の精密描画     |
-| 純粋コア & 出力層 | Pure TypeScript (`src/core/`)                       | DOM 非依存でユニットテスト可能。記号ジオメトリ・A* ルータ・SVG/TeX/Typst 出力・将来の MNA ソルバ基盤 |
-| デプロイ構成      | Cloudflare Workers Static Assets (`wrangler.jsonc`) | `name: "logicflow-analog"`, `assets.directory: "./dist"` による SPA 静的配信                         |
+| レイヤー          | 採用技術                                            | 採用理由                                                                                                             |
+| ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| ツールチェーン    | **Vite+ (`vite-plus` / `vp`)**                      | Vite 8 + Vitest + Oxlint + Oxfmt を単一 CLI で統合（LogicFlow と同一ツールチェーン）                                 |
+| フロントエンド UI | React 19 + TypeScript                               | LogicFlow と共通の操作感・モダン UI クローム、静的バンドルで Cloudflare Workers へ即時デプロイ可能                   |
+| キャンバス描画    | HTML5 Canvas 2D (High-DPI 対応)                     | 高速 60fps インタラクティブ編集、紙面（白）／ダークテーマ即切替、JIS/IEC/IEEE 規格記号の精密描画                     |
+| 純粋コア & 出力層 | Pure TypeScript (`src/core/`)                       | DOM 非依存でユニットテスト可能。記号ジオメトリ・A* ルータ・SVG/TeX/Typst 出力・将来の MNA ソルバ基盤                 |
+| デプロイ構成      | Cloudflare Workers Static Assets (`wrangler.jsonc`) | `name: "schaltflow-analog"`, `assets.directory: "./dist"`, `assets.base_path: "/analog"` によるサブパス SPA 静的配信 |
 
 ## 2. ディレクトリ構成
 
 ```text
-LogicFlow-Analog/
+SchaltFlow-Analog/
 ├── AGENTS.md                   # AI エージェント向け開発ガイドライン
 ├── README.md                   # 公開用トップページ・操作概要
 ├── CHANGELOG.md                # 変更履歴 (vx.y-rz.w)
@@ -39,6 +39,7 @@ LogicFlow-Analog/
 │   ├── core/                   # DOM 非依存の純粋 TypeScript
 │   │   ├── types.ts            # 回路・素子・配線・規格・エクスポート設定型
 │   │   ├── version.ts          # package.json 連動バージョンフォーマッタ
+│   │   ├── feedback.ts         # GitHub Issue フィードバック URL 生成（個人情報なし）
 │   │   ├── mathLabel.ts        # 下付き/上付き/ギリシャ文字/上線 (~{...}) パーサ & TeX/Typst 変換
 │   │   ├── catalog.ts          # 回路素子定義・端子配置・回転/反転変換・バウンディング計算
 │   │   ├── symbols.ts          # 規格別 (IEC/JIS, IEEE/ANSI, 旧JIS) 統一ベクタプリミティブ生成
@@ -65,7 +66,7 @@ LogicFlow-Analog/
 │   ├── main.tsx
 │   └── styles.css
 ├── tests/                      # Vitest ユニットテスト群
-├── wrangler.jsonc              # Cloudflare Workers 設定 (logicflow-analog)
+├── wrangler.jsonc              # Cloudflare Workers 設定 (schaltflow-analog, base_path: /analog)
 ├── vite.config.ts              # Vite+ 統合設定
 └── package.json
 ```

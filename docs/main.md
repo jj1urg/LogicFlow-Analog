@@ -1,8 +1,8 @@
 ---
 type: specification
-title: LogicFlow Analog 初期要求・要件定義書
-description: LogicFlow Analogの回路図エディタとしての要求・要件定義
-tags: ["logicflow Analog"]
+title: SchaltFlow Analog 初期要求・要件定義書
+description: SchaltFlow Analogの回路図エディタとしての要求・要件定義
+tags: ["schaltflow Analog"]
 generated:
   by: person/jj1urg
 ---
@@ -13,7 +13,7 @@ generated:
 
 GUIで美しく回路図を作ることができるアプリケーション
 
-詳細は、LogicFlow/docs/roadmap.mdのLogicFlow Analogを参照
+詳細は、SchaltFlow-Logic/docs/roadmap.mdのSchaltFlow Analogを参照
 
 ## Background
 
@@ -24,7 +24,7 @@ GUIで美しく回路図を作ることができるアプリケーション
     * 美しく作成できるが、コードを書くのが大変で時間がかかる
 * Draw.ioなどのWeb上のエディター
     * 記号が微妙に標準規格に則っていない
-* SPICEやKiCADなどのEDAやシミュレーションツール
+* LTSpiceなどのEDAやシミュレーションツール
     * テーマが報告書などにそぐわない
 という問題点を抱えている。
 本ソフトウェアによって、GUIで気軽に、そして報告書に使用するに足るクオリティの回路図を作成するツールの実現を目指す。
@@ -35,13 +35,13 @@ GUIで美しく回路図を作ることができるアプリケーション
 
 そのままレポートや講義資料、論文などに使用できる高品質な回路図の作成
 
-現在開発中のLogicFlowと似たような操作感を実現
+現在開発中のSchaltFlow-Logicと似たような操作感を実現
 * 素子の配置の操作や、端子をクリックして配線を繋げることができる操作感を引き継ぐ
-* ただし、LogicFlowでは配線の曲がり角を丸くするなどしているが、本アプリケーションでは一般の回路図に則り角ばったままにする
+* ただし、SchaltFlow-Logicでは配線の曲がり角を丸くするなどしているが、本アプリケーションでは一般の回路図に則り角ばったままにする
 
 WebおよびLinuxを想定、基本的にはWeb
 * Cloudflare Workersでデプロイを予定
-* Workers上の名前はひとまず"logicflow-analog"
+* Workers上の名前は"schaltflow-analog"
 
 シミュレーション機能(すなわち簡易自作SPICEの実装)は将来の機能であり、現時点では実装しなくて良い。
 

@@ -25,7 +25,7 @@ import {
   Wire,
 } from '../core/types';
 
-const STORAGE_KEY = 'logicflow-analog:project:v1';
+const STORAGE_KEY = 'schaltflow-analog:project';
 const MAX_HISTORY = 60;
 
 function makeId(prefix: string): string {
@@ -731,10 +731,10 @@ export function useSchematicStore() {
       /[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g,
       '_',
     );
-    a.download = `${safeName}.lacirc.json`;
+    a.download = `${safeName}.sfanalog.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('プロジェクト (.lacirc.json) を保存しました');
+    showToast('プロジェクト (.sfanalog.json) を保存しました');
   }, [project, showToast]);
 
   const loadProjectFromFile = useCallback(
@@ -745,7 +745,9 @@ export function useSchematicStore() {
           const text = typeof reader.result === 'string' ? reader.result : '';
           const parsed = JSON.parse(text) as ProjectDocument;
           if (!parsed || !parsed.sheets || Object.keys(parsed.sheets).length === 0) {
-            showToast('有効な LogicFlow Analog ファイル (.lacirc.json) ではありません');
+            showToast(
+              '有効な SchaltFlow Analog ファイル (.sfanalog.json / .lacirc.json) ではありません',
+            );
             return;
           }
           const defaults = createSampleProject().settings;

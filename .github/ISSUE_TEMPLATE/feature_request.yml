@@ -1,0 +1,16 @@
+name: 機能要望・記号追加リクエスト (Feature Request / Feedback)
+description: 新しい回路記号・規格スタイル・エクスポート機能・操作改善などの要望をお寄せください
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: ご要望・ご意見の内容
+      description: 欲しい記号・機能・改善点と利用シーンをご記入ください。
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 補足・参考情報（任意）
+      description: 参考となる規格（IEC/JIS/IEEE）や図版、LaTeX/Typst コード例などがあればご記入ください。

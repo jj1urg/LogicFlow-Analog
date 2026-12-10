@@ -1,8 +1,10 @@
-# LogicFlow Analog
+# SchaltFlow Analog
+
+- **ライブデモ (Web App)**: https://schaltflow.arrow-xt.com/analog/ （Cloudflare Workers `schaltflow-analog` により公開）
 
 レポート・講義資料・論文にそのまま使える高品質な電気・電子回路図を、GUI で直感的に作成できる Web 回路図エディタです。
 
-LogicFlow の直感的な操作感（ドラッグ＆ドロップ配置・端子クリック自動直交配線・手動経路微調整）を引き継ぎつつ、一般の回路図に則った **角ばった（シャープ 90°）配線**、**JIS / IEC / IEEE 規格記号切替**、**数式ラベル描画**、および **SVG / PNG / LaTeX (CircuiTikZ) / Typst (`@preview/zap`) エクスポート** を備えています。
+SchaltFlow Logic の直感的な操作感（ドラッグ＆ドロップ配置・端子クリック自動直交配線・手動経路微調整）を引き継ぎつつ、一般の回路図に則った **角ばった（シャープ 90°）配線**、**JIS / IEC / IEEE 規格記号切替**、**数式ラベル描画**、および **SVG / PNG / LaTeX (CircuiTikZ) / Typst (`@preview/zap`) エクスポート** を備えています。
 
 ## 主な特徴
 
@@ -28,7 +30,7 @@ npm run check
 npm run build
 ```
 
-Cloudflare Workers へのデプロイ（`wrangler.jsonc`: `logicflow-analog`）：
+Cloudflare Workers へのデプロイ（`wrangler.jsonc`: `schaltflow-analog`、`base_path: "/analog"`）：
 
 ```bash
 npm run build

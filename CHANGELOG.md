@@ -4,6 +4,22 @@
 
 ---
 
+## 2026-12-10 — v0.8-r0.0 SchaltFlow Analog リブランド・`/analog/` サブパス配信対応・`.sfanalog.json` 拡張子・GitHub Issue フィードバック導線追加
+
+### 実施内容
+
+- **SchaltFlow Analog リブランド＆単一サブドメイン (`/analog/`) サブパス配信対応** (`wrangler.jsonc`, `vite.config.ts`, `package.json`, `index.html`, `public/manifest.webmanifest`, `public/_headers`, `src/components/TopBar.tsx`, `src/core/exporters/circuitikz.ts`, `src/core/exporters/typst.ts`):
+  - Worker 名を `schaltflow-analog` に変更し、`assets.base_path = "/analog"` および Vite `base: '/analog/'`（開発時 `/api` プロキシ設定含む）へ対応しました。
+  - 同一オリジン配下（`https://schaltflow.arrow-xt.com/analog/`）で他アプリと競合しないよう、`localStorage` キーを `schaltflow-analog:*` へ名前空間分離し、PWA マニフェストの `id` / `start_url` / `scope` を `/analog/` へ統一しました。
+  - OGP / Twitter Card メタタグおよび CircuiTikZ / Typst 出力コメントを `SchaltFlow Analog` へ更新しました。
+- **プロジェクト保存拡張子の刷新と後方互換維持** (`src/store/useSchematicStore.ts`, `src/components/TopBar.tsx`):
+  - 保存時の拡張子を `.sfanalog.json` へ刷新し、読込では旧 `.lacirc.json` も引き続き開ける後方互換を維持しました。
+- **GitHub Issue フィードバック・不具合報告導線の追加** (`src/core/feedback.ts`, `src/components/TopBar.tsx`, `src/App.tsx`, `.github/ISSUE_TEMPLATE/`, `tests/core.test.ts`):
+  - 上部ツールバーにフィードバックボタンを追加し、アプリバージョン・OS/ブラウザ大分類・画面サイズ／向き／DPR・PWA/UI モード・ポインタ／タッチ／入力モード・規格／テーマ／配線設定（個人情報なし）を自動入力した `jj1urg/SchaltFlow-Analog` の Issue 作成画面を別タブで開けるようにしました。
+  - `.github/ISSUE_TEMPLATE/`（`bug_report.yml`, `feature_request.yml`, `config.yml`）を整備しました。
+- **ドキュメント・ワークスペースガイド更新** (`AGENTS.md`, `README.md`, `docs/index.md`, `docs/architecture.md`):
+  - `SchaltFlow-Suite` 3 リポジトリ構成・新ドメイン URL・サブパス運用ルールを反映しました。
+
 ## 2026-12-08 — v0.7-r0.0 配線の線種切替（実線 / 破線 / 点線）に対応
 
 ### 実施内容

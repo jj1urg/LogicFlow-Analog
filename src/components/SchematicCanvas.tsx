@@ -1658,7 +1658,7 @@ export const SchematicCanvas: React.FC<SchematicCanvasProps> = ({
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    const rawType = e.dataTransfer.getData('application/x-logicflow-analog') as ComponentType | '';
+    const rawType = e.dataTransfer.getData('application/x-schaltflow-analog') as ComponentType | '';
     const compType = rawType || draggingComponent?.type;
     if (!compType) return;
     const worldPt = screenToWorld(getLocalScreenPt(e.clientX, e.clientY), vpStateRef.current);

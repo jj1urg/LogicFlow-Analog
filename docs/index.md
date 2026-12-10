@@ -1,16 +1,16 @@
 ---
 type: index
-title: LogicFlow Analog Knowledge Index
-description: LogicFlow Analog プロジェクトの設計・機能仕様・運用ルールを束ねる OKF ナレッジインデックス
-tags: [index, okf, logicflow-analog]
+title: SchaltFlow Analog Knowledge Index
+description: SchaltFlow Analog（旧 LogicFlow Analog）プロジェクトの設計・機能仕様・運用ルールを束ねる OKF ナレッジインデックス
+tags: [index, okf, schaltflow, schaltflow-analog, logicflow-analog]
 generated:
   by: agent/antigravity
   at: 2026-12-03T23:59:00+09:00
 ---
 
-# LogicFlow Analog Knowledge Index
+# SchaltFlow Analog Knowledge Index
 
-この `docs/` ディレクトリは、**Open Knowledge Format (OKF)** に準拠した LogicFlow Analog の Knowledge Bundle です。
+この `docs/` ディレクトリは、**Open Knowledge Format (OKF)** に準拠した SchaltFlow Analog の Knowledge Bundle です。
 
 ---
 

@@ -9,14 +9,16 @@ import { ExportModal, ShortcutsModal } from './components/Modals';
 import { SchematicCanvas } from './components/SchematicCanvas';
 import { TopBar } from './components/TopBar';
 import { COMPONENT_CATALOG, GRID_SIZE, snapToGrid } from './core/catalog';
+import { buildFeedbackIssueUrl } from './core/feedback';
 import { CanvasTheme, ComponentInstance, ComponentType, SymbolStandard, Wire } from './core/types';
+import { APP_VERSION } from './core/version';
 import { useSchematicStore } from './store/useSchematicStore';
 
 const LEFT_SIDEBAR_MIN_W = 248;
 const RIGHT_SIDEBAR_MIN_W = 272;
 const SIDEBAR_MAX_W = 560;
-const LEFT_W_KEY = 'logicflow-analog:leftSidebarW';
-const RIGHT_W_KEY = 'logicflow-analog:rightSidebarW';
+const LEFT_W_KEY = 'schaltflow-analog:leftSidebarW';
+const RIGHT_W_KEY = 'schaltflow-analog:rightSidebarW';
 const TOUCH_UI_QUERY = '(max-width: 900px), (pointer: coarse), (max-height: 520px)';
 
 function getSidebarMaxWidth(minW: number): number {
@@ -402,6 +404,24 @@ export const App: React.FC = () => {
           if (activeSheet) setShowExportModal(true);
         }}
         onOpenShortcuts={() => setShowShortcutsModal(true)}
+        onOpenFeedback={() => {
+          const isStandalone =
+            window.matchMedia('(display-mode: standalone)').matches ||
+            Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+          const url = buildFeedbackIssueUrl(APP_VERSION.full, {
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            devicePixelRatio: window.devicePixelRatio,
+            isTouchUi,
+            coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+            maxTouchPoints: navigator.maxTouchPoints ?? 0,
+            isStandalone,
+            inputMode: project.settings.inputMode,
+            userAgent: navigator.userAgent,
+            settingsSummary: `standard=${project.settings.standard}, theme=${project.settings.canvasTheme}, route=${project.settings.routeMode}`,
+          });
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }}
         onLoadSamples={store.loadSamples}
       />
 

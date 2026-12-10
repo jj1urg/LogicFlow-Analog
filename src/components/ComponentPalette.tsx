@@ -206,7 +206,7 @@ export const ComponentPalette: React.FC<ComponentPaletteProps> = ({
           e.preventDefault();
           return;
         }
-        e.dataTransfer.setData('application/x-logicflow-analog', item.type);
+        e.dataTransfer.setData('application/x-schaltflow-analog', item.type);
         e.dataTransfer.effectAllowed = 'copyMove';
         e.dataTransfer.setDragImage(getTransparentDragImg(), 0, 0);
         onDragStartComponent({ type: item.type }, e.clientX, e.clientY);

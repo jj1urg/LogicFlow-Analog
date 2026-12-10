@@ -21,6 +21,7 @@ import {
   exportSheetToSvg,
 } from '../src/core/exporters/svg';
 import { exportSheetToTypst } from '../src/core/exporters/typst';
+import { buildFeedbackIssueUrl } from '../src/core/feedback';
 import { computeComponentLabels } from '../src/core/labelLayout';
 import {
   formatLabelForLatex,
@@ -962,5 +963,35 @@ describe('Touch & Trackpad Inertia Kinematics', () => {
       35,
     );
     expect(vel).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('Feedback Issue Link', () => {
+  it('builds a prefilled SchaltFlow-Analog GitHub Issue URL with iPadOS/portrait/PWA detection and no PII', () => {
+    const urlStr = buildFeedbackIssueUrl('v0.8-r0.0', {
+      viewportWidth: 820,
+      viewportHeight: 1180,
+      devicePixelRatio: 2,
+      isTouchUi: true,
+      coarsePointer: true,
+      maxTouchPoints: 5,
+      isStandalone: true,
+      inputMode: 'auto',
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+      settingsSummary: 'standard=iec, theme=paper, route=grid',
+    });
+    const url = new URL(urlStr);
+    expect(url.origin + url.pathname).toBe(
+      'https://github.com/jj1urg/SchaltFlow-Analog/issues/new',
+    );
+    const body = url.searchParams.get('body') ?? '';
+    expect(body).toContain('SchaltFlow Analog (v0.8-r0.0)');
+    expect(body).toContain('OS / Browser: iPadOS / Safari');
+    expect(body).toContain('820x1180 (portrait, DPR 2x)');
+    expect(body).toContain('standalone (PWA) / touch-ui');
+    expect(body).toContain('coarse pointer (touch: 5pt) / mode: auto');
+    expect(body).toContain('standard=iec, theme=paper, route=grid');
+    expect(body).not.toContain('605.1.15');
   });
 });

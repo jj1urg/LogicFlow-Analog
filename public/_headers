@@ -1,12 +1,12 @@
-/og-image.png
+/analog/og-image.png
   Content-Type: image/png
   Cache-Control: public, max-age=86400
   Access-Control-Allow-Origin: *
 
-/favicon.svg
+/analog/favicon.svg
   Content-Type: image/svg+xml
   Cache-Control: public, max-age=86400
 
-/manifest.webmanifest
+/analog/manifest.webmanifest
   Content-Type: application/manifest+json
   Cache-Control: public, max-age=3600

@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Grid,
   HelpCircle,
+  MessageSquarePlus,
   Moon,
   Plus,
   Redo2,
@@ -41,6 +42,7 @@ interface TopBarProps {
   onLoadProjectFile: (file: File) => void;
   onOpenExport: () => void;
   onOpenShortcuts: () => void;
+  onOpenFeedback: () => void;
   onLoadSamples: () => void;
 }
 
@@ -65,6 +67,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLoadProjectFile,
   onOpenExport,
   onOpenShortcuts,
+  onOpenFeedback,
   onLoadSamples,
 }) => {
   const openFileRef = useRef<HTMLInputElement>(null);
@@ -91,10 +94,10 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="topbar-row main-toolbar">
         {/* Brand + Project Name */}
         <div className="toolbar-group brand-group">
-          <div className="brand-logo" title={`LogicFlow Analog ${APP_VERSION.full}`}>
+          <div className="brand-logo" title={`SchaltFlow Analog ${APP_VERSION.full}`}>
             <Activity size={18} className="accent-amber" />
             <span className="brand-logo-text">
-              LogicFlow <span className="accent-amber">Analog</span>
+              SchaltFlow <span className="accent-amber">Analog</span>
             </span>
             <span className="brand-version">{APP_VERSION.short}</span>
           </div>
@@ -191,21 +194,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             className="icon-btn"
             onClick={onSaveProject}
-            title="プロジェクト保存 (.lacirc.json)"
+            title="プロジェクト保存 (.sfanalog.json)"
           >
             <Save size={15} />
           </button>
           <button
             className="icon-btn"
             onClick={() => openFileRef.current?.click()}
-            title="プロジェクト読込 (.lacirc.json)"
+            title="プロジェクト読込 (.sfanalog.json / .lacirc.json)"
           >
             <FolderOpen size={15} />
           </button>
           <input
             ref={openFileRef}
             type="file"
-            accept=".json,.lacirc.json"
+            accept=".json,.sfanalog.json,.lacirc.json"
             style={{ display: 'none' }}
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -221,6 +224,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Download size={14} />
             <span>SVG / TeX / Typst 出力</span>
+          </button>
+
+          <button
+            className="icon-btn"
+            onClick={onOpenFeedback}
+            title="フィードバック・不具合報告 (GitHub Issue)"
+            aria-label="フィードバック・不具合報告 (GitHub Issue)"
+          >
+            <MessageSquarePlus size={15} />
           </button>
 
           <button
