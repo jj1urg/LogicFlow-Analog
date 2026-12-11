@@ -16,9 +16,11 @@ import {
 } from '../src/core/catalog';
 import { exportSheetToCircuiTikz } from '../src/core/exporters/circuitikz';
 import {
+  computeExportPreviewSize,
   computeExportViewBox,
   exportSheetToCropPreviewSvg,
   exportSheetToSvg,
+  resolveExportModalViewport,
 } from '../src/core/exporters/svg';
 import { exportSheetToTypst } from '../src/core/exporters/typst';
 import { buildFeedbackIssueUrl } from '../src/core/feedback';
@@ -893,6 +895,89 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
     expect(preview.framing.clipped).toBe(true);
     expect(preview.svg).toContain('id="export-frame-overlay"');
     expect(preview.svg).toContain('fill-rule="evenodd"');
+  });
+
+  it('renders export boundary overlay and previewViewBox even in auto aspect mode', () => {
+    const proj = createSampleProject();
+    const sheet = proj.sheets['sheet_inv_amp'];
+
+    const autoPreview = exportSheetToCropPreviewSvg(sheet, {
+      aspectRatio: 'auto',
+      padding: 24,
+    });
+    expect(autoPreview.framing.clipped).toBe(false);
+    expect(autoPreview.svg).toContain('id="export-frame-overlay"');
+    expect(autoPreview.svg).toContain('fill-rule="evenodd"');
+    expect(autoPreview.svg).toContain('stroke="#0284c7"');
+    expect(autoPreview.svg).toContain('vector-effect="non-scaling-stroke"');
+    expect(autoPreview.previewViewBox.x).toBeLessThan(autoPreview.framing.exportBox.x);
+    expect(autoPreview.previewViewBox.y).toBeLessThan(autoPreview.framing.exportBox.y);
+    expect(autoPreview.previewViewBox.width).toBeGreaterThan(autoPreview.framing.exportBox.width);
+    expect(autoPreview.previewViewBox.height).toBeGreaterThan(autoPreview.framing.exportBox.height);
+
+    // Increasing padding expands both exportBox and previewViewBox accordingly
+    const widePadPreview = exportSheetToCropPreviewSvg(sheet, {
+      aspectRatio: 'auto',
+      padding: 48,
+    });
+    expect(widePadPreview.framing.exportBox.width).toBeCloseTo(
+      autoPreview.framing.exportBox.width + 48,
+      1,
+    );
+    expect(widePadPreview.previewViewBox.width).toBeGreaterThan(autoPreview.previewViewBox.width);
+
+    // Final exported SVG must remain clean without the preview overlay
+    const finalSvg = exportSheetToSvg(sheet, { aspectRatio: 'auto', padding: 24 });
+    expect(finalSvg).not.toContain('id="export-frame-overlay"');
+  });
+
+  it('fits export preview dimensions proportionally inside dynamic modal bounds', () => {
+    // Fits natively without upscaling when smaller than bounds
+    const small = computeExportPreviewSize(420, 260, 850, 560);
+    expect(small.scale).toBe(1);
+    expect(small.width).toBe(420);
+    expect(small.height).toBe(260);
+
+    // Scales down tall preview (e.g. 3:4 aspect) to fit vertical budget without overflow
+    const tall = computeExportPreviewSize(600, 800, 850, 500);
+    expect(tall.scale).toBeCloseTo(500 / 800, 4);
+    expect(tall.width).toBeLessThanOrEqual(850);
+    expect(tall.height).toBeLessThanOrEqual(500);
+    expect(Math.abs(tall.width / tall.height - 600 / 800)).toBeLessThan(0.02);
+
+    // Scales down wide preview (e.g. wide schematic) to fit horizontal budget without overflow
+    const wide = computeExportPreviewSize(1600, 500, 800, 600);
+    expect(wide.scale).toBeCloseTo(0.5, 4);
+    expect(wide.width).toBeLessThanOrEqual(800);
+    expect(wide.height).toBeLessThanOrEqual(600);
+    expect(wide.height).toBe(250);
+
+    // Handles degenerate inputs safely
+    const safe = computeExportPreviewSize(0, -10, 0, 100);
+    expect(Number.isFinite(safe.width)).toBe(true);
+    expect(Number.isFinite(safe.height)).toBe(true);
+    expect(safe.width).toBeGreaterThanOrEqual(1);
+    expect(safe.height).toBeGreaterThanOrEqual(1);
+  });
+
+  it('uses unzoomed layout viewport dimensions so pinch-zoom preserves pre-zoom modal sizing', () => {
+    // Layout viewport remains unchanged during pinch-zoom even when visualViewport shrinks
+    const layout = resolveExportModalViewport({
+      innerWidth: 1280,
+      innerHeight: 800,
+      clientWidth: 1280,
+      clientHeight: 800,
+    });
+    expect(layout).toEqual({ width: 1280, height: 800 });
+
+    // Falls back to innerWidth / innerHeight when documentElement dimensions are unavailable
+    const fallback = resolveExportModalViewport({
+      innerWidth: 1024,
+      innerHeight: 768,
+      clientWidth: 0,
+      clientHeight: 0,
+    });
+    expect(fallback).toEqual({ width: 1024, height: 768 });
   });
 
   it('exports compilable CircuiTikZ and Typst zap code for all sample sheets', () => {

@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-12-11 — v0.9-r1.1 ExportModal 動的縦伸縮・自動アスペクト比出力範囲プレビュー対応
+
+### 実施内容
+
+- **アスペクト比「自動」時の出力範囲プレビュー対応** (`src/core/exporters/svg.ts`, `src/components/Modals.tsx`, `tests/core.test.ts`):
+  - `aspectRatio: 'auto'` 時にも `exportSheetToCropPreviewSvg` で出力境界の破線枠（`vector-effect="non-scaling-stroke"`）と外側マスク領域を描画し、余白（`padding`）を含めた実際の出力範囲を視覚的に確認できるようにしました（書き出し本体の `exportSheetToSvg` はクリーンなまま維持）。
+- **ExportModal の動的サイズ伸縮とピンチズーム保護** (`src/core/exporters/svg.ts`, `src/components/Modals.tsx`, `src/styles.css`, `tests/core.test.ts`):
+  - `.export-modal` の固定高さ指定を撤廃し、回路サイズやアスペクト比プレビューに合わせて `computeExportPreviewSize` で算出した寸法へモーダルが動的に上下伸縮するようにしました。
+  - `resolveExportModalViewport` でレイアウトビューポートのみを参照し、`window.visualViewport` のリサイズ監視を外すことで、ピンチアウト／ピンチイン時にプレビューが縮小されず拡大前の UI をそのまま引き継ぐようにしました。
+
 ## 2026-12-11 — v0.9-r1.0 エクスポート Crop 初期全体収容調整・クラウド同期動線刷新・タッチ端末向け Portal ポップオーバー対応
 
 ### 実施内容

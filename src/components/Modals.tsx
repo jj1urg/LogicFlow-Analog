@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -11,7 +11,12 @@ import {
 } from 'lucide-react';
 import { STANDARD_LABELS } from '../core/catalog';
 import { exportSheetToCircuiTikz } from '../core/exporters/circuitikz';
-import { exportSheetToCropPreviewSvg, exportSheetToSvg } from '../core/exporters/svg';
+import {
+  computeExportPreviewSize,
+  exportSheetToCropPreviewSvg,
+  exportSheetToSvg,
+  resolveExportModalViewport,
+} from '../core/exporters/svg';
 import { exportSheetToTypst } from '../core/exporters/typst';
 import {
   CrossingStyle,
@@ -62,7 +67,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
   const [unitScaleCm, setUnitScaleCm] = useState(1);
   const [copied, setCopied] = useState(false);
 
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const controlsRef = useRef<HTMLDivElement | null>(null);
+  const metaRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const [stageBounds, setStageBounds] = useState<{ maxW: number; maxH: number }>({
+    maxW: 854,
+    maxH: 520,
+  });
   const dragRef = useRef<{
     startClientX: number;
     startClientY: number;
@@ -149,7 +165,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
     const svgEl = previewRef.current?.querySelector('svg');
     if (!svgEl) return;
     const rect = svgEl.getBoundingClientRect();
-    const vbW = previewBundle.framing.previewBox.width + 24;
+    const vbW = previewBundle.previewViewBox.width;
     const scalePerPx = rect.width > 0 ? vbW / rect.width : 1;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
@@ -235,13 +251,82 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
     img.src = url;
   };
 
+  const recomputeStageBounds = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    // Use the unzoomed layout viewport (never visualViewport) so pinch-zoom
+    // enlarges the existing modal UI instead of shrinking the preview to fit.
+    const { width: vw, height: vh } = resolveExportModalViewport({
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      clientWidth: document.documentElement?.clientWidth,
+      clientHeight: document.documentElement?.clientHeight,
+    });
+    const modalMaxH = vh - 34; // backdrop padding (16 * 2) + modal border (2)
+    const headerH = headerRef.current?.offsetHeight ?? 45;
+    const tabsH = tabsRef.current?.offsetHeight ?? 48;
+    const controlsH = controlsRef.current?.offsetHeight ?? 48;
+    const metaH = metaRef.current?.offsetHeight ?? 28;
+    const footerH = footerRef.current?.offsetHeight ?? 52;
+    // .export-body vertical padding (32) + wrapper gap (8) + .svg-preview-stage padding & border (34) + 2px safety margin
+    const chromeH = headerH + tabsH + controlsH + metaH + footerH + 76;
+    const nextMaxH = Math.max(140, Math.floor(modalMaxH - chromeH));
+
+    const bodyW = bodyRef.current?.clientWidth ?? Math.min(920, vw * 0.95);
+    // .export-body horizontal padding (32) + .svg-preview-stage horizontal padding & border (34)
+    const nextMaxW = Math.max(160, Math.floor(bodyW - 66));
+
+    setStageBounds((prev) =>
+      Math.abs(prev.maxW - nextMaxW) >= 1 || Math.abs(prev.maxH - nextMaxH) >= 1
+        ? { maxW: nextMaxW, maxH: nextMaxH }
+        : prev,
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (tab !== 'svg') return;
+    recomputeStageBounds();
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(recomputeStageBounds) : null;
+    if (ro) {
+      for (const el of [
+        modalRef.current,
+        controlsRef.current,
+        metaRef.current,
+        footerRef.current,
+      ]) {
+        if (el) ro.observe(el);
+      }
+    }
+    window.addEventListener('resize', recomputeStageBounds);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', recomputeStageBounds);
+    };
+  }, [tab, aspectRatio, aspectFitMode, cropZoom, cropOffset.x, cropOffset.y, recomputeStageBounds]);
+
+  const previewSize = useMemo(
+    () =>
+      computeExportPreviewSize(
+        previewBundle.previewViewBox.width,
+        previewBundle.previewViewBox.height,
+        stageBounds.maxW,
+        stageBounds.maxH,
+      ),
+    [
+      previewBundle.previewViewBox.width,
+      previewBundle.previewViewBox.height,
+      stageBounds.maxW,
+      stageBounds.maxH,
+    ],
+  );
+
   const exportW = Math.round(previewBundle.framing.exportBox.width);
   const exportH = Math.round(previewBundle.framing.exportBox.height);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card export-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+      <div ref={modalRef} className="modal-card export-modal" onClick={(e) => e.stopPropagation()}>
+        <div ref={headerRef} className="modal-header">
           <div className="modal-title-group">
             <Download size={16} className="accent-amber" />
             <h3>回路図エクスポート — {sheet.name}</h3>
@@ -251,7 +336,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
           </button>
         </div>
 
-        <div className="export-tabs">
+        <div ref={tabsRef} className="export-tabs">
           <button
             className={`export-tab ${tab === 'svg' ? 'active' : ''}`}
             onClick={() => setTab('svg')}
@@ -272,7 +357,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
           </button>
         </div>
 
-        <div className="export-controls-bar">
+        <div ref={controlsRef} className="export-controls-bar">
           <label className="export-ctrl">
             <span>規格</span>
             <select
@@ -454,14 +539,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
           )}
         </div>
 
-        <div className="export-body">
+        <div ref={bodyRef} className="export-body">
           {tab === 'svg' ? (
             <div className="export-preview-wrapper">
-              <div className="export-frame-meta">
+              <div ref={metaRef} className="export-frame-meta">
                 <span className="frame-dim-badge">
                   SVG: {exportW} × {exportH} / PNG ({pngScale}x): {exportW * pngScale} ×{' '}
                   {exportH * pngScale}px
                 </span>
+                {aspectRatio === 'auto' && (
+                  <span className="frame-ok-badge">
+                    回路に自動フィット（破線が出力境界・余白 {padding}px を含む）
+                  </span>
+                )}
                 {aspectRatio !== 'auto' && previewBundle.framing.clipped && (
                   <span className="frame-warn-badge">
                     <Crop size={12} /> 破線の外側（暗い領域）が切り取られます —
@@ -484,8 +574,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
                 <div
                   ref={previewRef}
                   className="svg-preview-inner"
+                  style={{
+                    width: `${previewSize.width}px`,
+                    height: `${previewSize.height}px`,
+                  }}
                   dangerouslySetInnerHTML={{
-                    __html: aspectRatio === 'auto' ? svgOutput : previewBundle.svg,
+                    __html: previewBundle.svg,
                   }}
                 />
               </div>
@@ -495,7 +589,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
           )}
         </div>
 
-        <div className="modal-footer">
+        <div ref={footerRef} className="modal-footer">
           <div className="footer-left">
             {tab === 'svg' && (
               <label className="export-ctrl">

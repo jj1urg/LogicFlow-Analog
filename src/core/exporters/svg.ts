@@ -594,14 +594,82 @@ export function exportSheetToSvg(
 `;
 }
 
+export interface ExportPreviewResult {
+  svg: string;
+  framing: ExportFramingResult;
+  /** Full preview SVG viewBox (previewBox + outer framing gutter) */
+  previewViewBox: Rect;
+}
+
+export interface LayoutViewportLike {
+  innerWidth: number;
+  innerHeight: number;
+  clientWidth?: number;
+  clientHeight?: number;
+}
+
 /**
- * Render an SVG preview showing the FULL schematic plus a crisp frame and shaded
- * outer mask indicating exactly which regions will be cropped out when exporting.
+ * Resolve the unzoomed layout viewport size for ExportModal sizing.
+ * Deliberately ignores `window.visualViewport` so browser/touch pinch-zoom
+ * preserves the pre-zoom modal layout instead of shrinking the preview.
+ */
+export function resolveExportModalViewport(vp: LayoutViewportLike): {
+  width: number;
+  height: number;
+} {
+  const width =
+    typeof vp.clientWidth === 'number' && Number.isFinite(vp.clientWidth) && vp.clientWidth > 0
+      ? vp.clientWidth
+      : Number.isFinite(vp.innerWidth) && vp.innerWidth > 0
+        ? vp.innerWidth
+        : 1;
+  const height =
+    typeof vp.clientHeight === 'number' && Number.isFinite(vp.clientHeight) && vp.clientHeight > 0
+      ? vp.clientHeight
+      : Number.isFinite(vp.innerHeight) && vp.innerHeight > 0
+        ? vp.innerHeight
+        : 1;
+  return { width, height };
+}
+
+export interface ExportPreviewDisplaySize {
+  width: number;
+  height: number;
+  scale: number;
+}
+
+/**
+ * Fit a preview SVG's natural dimensions proportionally inside the available
+ * stage bounds without upscaling beyond 1x so small circuits remain crisp and
+ * the export modal dynamically expands or contracts vertically to match.
+ */
+export function computeExportPreviewSize(
+  naturalWidth: number,
+  naturalHeight: number,
+  maxWidth: number,
+  maxHeight: number,
+): ExportPreviewDisplaySize {
+  const nw = Number.isFinite(naturalWidth) && naturalWidth > 0 ? naturalWidth : 1;
+  const nh = Number.isFinite(naturalHeight) && naturalHeight > 0 ? naturalHeight : 1;
+  const mw = Number.isFinite(maxWidth) && maxWidth > 0 ? maxWidth : 1;
+  const mh = Number.isFinite(maxHeight) && maxHeight > 0 ? maxHeight : 1;
+  const scale = Math.min(1, mw / nw, mh / nh);
+  return {
+    width: Math.max(1, Math.min(Math.floor(mw), Math.floor(nw * scale))),
+    height: Math.max(1, Math.min(Math.floor(mh), Math.floor(nh * scale))),
+    scale,
+  };
+}
+
+/**
+ * Render an SVG preview showing the FULL schematic plus a crisp export boundary
+ * frame and shaded outer gutter/mask indicating the exact exported region
+ * (for both auto-fit and fixed/cropped aspect ratios).
  */
 export function exportSheetToCropPreviewSvg(
   sheet: SheetDocument,
   partialOptions: Partial<SvgExportOptions> = {},
-): { svg: string; framing: ExportFramingResult } {
+): ExportPreviewResult {
   const opts: SvgExportOptions = { ...DEFAULT_SVG_EXPORT_OPTIONS, ...partialOptions };
   const fontFamily =
     opts.fontFamily === 'serif'
@@ -610,7 +678,7 @@ export function exportSheetToCropPreviewSvg(
 
   const framing = computeExportViewBox(sheet, opts);
   const { previewBox, exportBox } = framing;
-  const pad = 12;
+  const pad = Math.max(12, Math.round(Math.max(previewBox.width, previewBox.height) * 0.025));
   const pvX = previewBox.x - pad;
   const pvY = previewBox.y - pad;
   const pvW = previewBox.width + pad * 2;
@@ -619,23 +687,21 @@ export function exportSheetToCropPreviewSvg(
 
   const { wireSvg, junctionSvg, compSvg } = buildSheetSvgBody(sheet, opts, fontFamily, bgFill);
 
-  // Even-odd compound path shades everything OUTSIDE exportBox so clipped regions are unmistakably visible
+  // Even-odd compound path shades everything OUTSIDE exportBox so the exported range
+  // (including padding in auto mode and cropped regions in fixed aspect modes) is unmistakably visible
   const outerRectPath = `M ${fmt(pvX)} ${fmt(pvY)} H ${fmt(pvX + pvW)} V ${fmt(pvY + pvH)} H ${fmt(pvX)} Z`;
   const innerRectPath = `M ${fmt(exportBox.x)} ${fmt(exportBox.y)} H ${fmt(exportBox.x + exportBox.width)} V ${fmt(exportBox.y + exportBox.height)} H ${fmt(exportBox.x)} Z`;
 
-  const showOverlay = (opts.aspectRatio ?? 'auto') !== 'auto';
   const frameStroke = framing.clipped ? '#f59e0b' : '#0284c7';
 
   const bgRect = opts.transparentBackground
     ? ''
     : `\n  <rect x="${fmt(exportBox.x)}" y="${fmt(exportBox.y)}" width="${fmt(exportBox.width)}" height="${fmt(exportBox.height)}" fill="${opts.backgroundColor}" />`;
 
-  const overlaySvg = showOverlay
-    ? `\n  <g id="export-frame-overlay" pointer-events="none">
+  const overlaySvg = `\n  <g id="export-frame-overlay" pointer-events="none">
     <path d="${outerRectPath} ${innerRectPath}" fill="rgba(15, 23, 42, 0.42)" fill-rule="evenodd" />
-    <rect x="${fmt(exportBox.x)}" y="${fmt(exportBox.y)}" width="${fmt(exportBox.width)}" height="${fmt(exportBox.height)}" fill="none" stroke="${frameStroke}" stroke-width="2" stroke-dasharray="6 4" />
-  </g>`
-    : '';
+    <rect x="${fmt(exportBox.x)}" y="${fmt(exportBox.y)}" width="${fmt(exportBox.width)}" height="${fmt(exportBox.height)}" fill="none" stroke="${frameStroke}" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
+  </g>`;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(pvW)}" height="${fmt(pvH)}" viewBox="${fmt(pvX)} ${fmt(pvY)} ${fmt(pvW)} ${fmt(pvH)}">${bgRect}
   <g id="wires">
@@ -649,7 +715,11 @@ export function exportSheetToCropPreviewSvg(
   </g>${overlaySvg}
 </svg>`;
 
-  return { svg, framing };
+  return {
+    svg,
+    framing,
+    previewViewBox: { x: pvX, y: pvY, width: pvW, height: pvH },
+  };
 }
 
 /** Generate a tiny inline SVG string for palette preview thumbnails */
