@@ -352,8 +352,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
                     <span>拡大 {cropZoom.toFixed(2)}x</span>
                     <input
                       type="range"
-                      min={0.6}
-                      max={2.4}
+                      min={0.5}
+                      max={3}
                       step={0.05}
                       value={cropZoom}
                       onChange={(e) => setCropZoom(Number(e.target.value))}

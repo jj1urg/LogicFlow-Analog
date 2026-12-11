@@ -841,7 +841,7 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
     expect(transSvg).not.toContain('fill="#ffffff"');
   });
 
-  it('computes auto-fit, contain, and crop aspect ratios accurately with preview mask', () => {
+  it('computes auto-fit, contain, and crop aspect ratios accurately with non-clipping initial crop frame', () => {
     const proj = createSampleProject();
     const sheet = proj.sheets['sheet_inv_amp'];
 
@@ -858,16 +858,37 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
       0.5,
     );
 
-    const cropSquare = computeExportViewBox(sheet, {
+    // At initial cropZoom = 1, crop mode fits the full schematic cleanly inside the chosen aspect ratio
+    for (const ratio of ['1:1', '16:9', '3:4'] as const) {
+      const initialCrop = computeExportViewBox(sheet, {
+        aspectRatio: ratio,
+        aspectFitMode: 'crop',
+        cropZoom: 1,
+      });
+      expect(initialCrop.clipped).toBe(false);
+      expect(initialCrop.exportBox.x).toBeLessThanOrEqual(initialCrop.contentBox.x + 0.5);
+      expect(initialCrop.exportBox.y).toBeLessThanOrEqual(initialCrop.contentBox.y + 0.5);
+      expect(initialCrop.exportBox.x + initialCrop.exportBox.width).toBeGreaterThanOrEqual(
+        initialCrop.contentBox.x + initialCrop.contentBox.width - 0.5,
+      );
+      expect(initialCrop.exportBox.y + initialCrop.exportBox.height).toBeGreaterThanOrEqual(
+        initialCrop.contentBox.y + initialCrop.contentBox.height - 0.5,
+      );
+    }
+
+    // Zooming in or panning in crop mode clips as expected and renders the crop overlay mask
+    const zoomedCrop = computeExportViewBox(sheet, {
       aspectRatio: '1:1',
       aspectFitMode: 'crop',
+      cropZoom: 1.6,
     });
-    expect(cropSquare.clipped).toBe(true);
-    expect(Math.abs(cropSquare.exportBox.width - cropSquare.exportBox.height)).toBeLessThan(0.5);
+    expect(zoomedCrop.clipped).toBe(true);
+    expect(Math.abs(zoomedCrop.exportBox.width - zoomedCrop.exportBox.height)).toBeLessThan(0.5);
 
     const preview = exportSheetToCropPreviewSvg(sheet, {
       aspectRatio: '1:1',
       aspectFitMode: 'crop',
+      cropZoom: 1.6,
     });
     expect(preview.framing.clipped).toBe(true);
     expect(preview.svg).toContain('id="export-frame-overlay"');

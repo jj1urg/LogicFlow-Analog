@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-12-11 — v0.9-r1.0 エクスポート Crop 初期全体収容調整・クラウド同期動線刷新・タッチ端末向け Portal ポップオーバー対応
+
+### 実施内容
+
+- **エクスポート「切り抜き (Crop)」の初期フレーム改善** (`src/core/exporters/svg.ts`, `src/components/Modals.tsx`, `tests/core.test.ts`):
+  - アスペクト比を「自動」以外にして「切り抜き (Crop)」を選んだ際、初期倍率 (`1.0x`) では選択した比率の枠内に回路図全体がぴったり収まる状態から開始し、そこから拡大（`0.5x〜3.0x`）・ドラッグ移動で自由にトリミングできるよう修正しました。
+- **非侵入型クラウド保存動線＆タッチ操作対応** (`src/core/cloudSync.ts`, `src/store/useCloudSync.ts`, `src/components/CloudSyncUi.tsx`, `src/App.tsx`, `src/styles.css`, `tests/cloud_sync.test.ts`):
+  - 自動モーダル（`CloudImportPromptModal`）を廃止し、未連携ドットバッジ＋メニュー先頭の「このプロジェクトをクラウドへ保存」から任意タイミングで保存できる動線へ統一しました。
+  - `.cloud-popover` を `createPortal(..., document.body)` 描画・`pointerdown` 対応・タッチシート表示化し、モーダルフッター配置も `SchaltFlow-Logic` と統一しました。
+
 ## 2026-12-10 — v0.9-r0.0 SchaltFlow Hub クラウド同期統合（自動保存・楽観的ロック 3 択競合解決・初回インポート提案・アカウントメニュー）
 
 ### 実施内容

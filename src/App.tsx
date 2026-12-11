@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, Layers, PanelLeft, PanelRight, Plus } from 'lucide-react';
 import { hitTestComponent, screenToWorld, Viewport } from './canvas/hitTest';
 import { renderComponentDragPreview } from './canvas/renderer';
-import { CloudConflictModal, CloudImportPromptModal } from './components/CloudSyncUi';
+import { CloudConflictModal } from './components/CloudSyncUi';
 import { ComponentPalette, DragComponentPayload } from './components/ComponentPalette';
 import { ContextMenu, ContextMenuState } from './components/ContextMenu';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -107,10 +107,8 @@ export const App: React.FC = () => {
 
   const cloudSync = useCloudSync<ProjectDocument>({
     appType: 'analog',
-    storageNamespace: 'schaltflow-analog',
     project,
     projectName: project.name,
-    hasInitialLocalWork: store.hasInitialLocalWork,
     onApplyRemoteProject: (remoteDoc) => {
       try {
         store.replaceProjectDocument(remoteDoc);
@@ -708,16 +706,6 @@ export const App: React.FC = () => {
           busy={cloudSync.busyAction}
           onResolve={(choice, newName) => void cloudSync.resolveConflict(choice, newName)}
           onClose={() => setShowConflictModal(false)}
-        />
-      )}
-
-      {cloudSync.showImportPrompt && cloudSync.user && (
-        <CloudImportPromptModal
-          projectName={project.name}
-          userName={cloudSync.user.name}
-          busy={cloudSync.busyAction}
-          onConfirmImport={() => void cloudSync.confirmImportToCloud()}
-          onDismiss={cloudSync.dismissImportPrompt}
         />
       )}
 

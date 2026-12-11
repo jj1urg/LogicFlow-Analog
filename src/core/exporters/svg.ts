@@ -415,19 +415,12 @@ export function computeExportViewBox(
   let ew = contentBox.width;
   let eh = contentBox.height;
 
-  if (fitMode === 'crop') {
-    if (curRatio > targetRatio) {
-      ew = contentBox.height * targetRatio;
-    } else {
-      eh = contentBox.width / targetRatio;
-    }
+  // Both 'contain' and 'crop' start at 1.0x with the full schematic cleanly inside the target ratio;
+  // in 'crop' mode the user can then zoom in (> 1.0x) and pan freely to frame any region.
+  if (curRatio < targetRatio) {
+    ew = contentBox.height * targetRatio;
   } else {
-    // contain: expand canvas cleanly to fit full schematic without clipping
-    if (curRatio < targetRatio) {
-      ew = contentBox.height * targetRatio;
-    } else {
-      eh = contentBox.width / targetRatio;
-    }
+    eh = contentBox.width / targetRatio;
   }
 
   const zoom = Math.max(0.4, Math.min(4, opts.cropZoom ?? 1));

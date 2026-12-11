@@ -6,7 +6,7 @@ import {
   createSyncController,
   formatSyncStatusLabel,
   parseProjectIdFromSearch,
-  shouldPromptLocalImport,
+  shouldShowUnlinkedCloudBadge,
 } from '../src/core/cloudSync';
 
 function makeJsonResponse(body: unknown, status = 200): Response {
@@ -46,34 +46,28 @@ describe('Cloud Sync URL & Prompt Helpers (Analog)', () => {
     expect(buildProjectSearchUrl('/analog/', '?project=old', '#sec', null)).toBe('/analog/#sec');
   });
 
-  it('decides accurately when to prompt first-login local import', () => {
+  it('decides accurately when to show the unlinked-local cloud save badge', () => {
     expect(
-      shouldPromptLocalImport({
+      shouldShowUnlinkedCloudBadge({
         userLoggedIn: true,
-        urlProjectId: null,
         linkedProjectId: null,
-        alreadyPromptedForUser: false,
-        hasMeaningfulLocalChanges: true,
+        status: 'local',
       }),
     ).toBe(true);
 
     expect(
-      shouldPromptLocalImport({
+      shouldShowUnlinkedCloudBadge({
         userLoggedIn: true,
-        urlProjectId: 'analog-1',
-        linkedProjectId: null,
-        alreadyPromptedForUser: false,
-        hasMeaningfulLocalChanges: true,
+        linkedProjectId: 'analog-1',
+        status: 'synced',
       }),
     ).toBe(false);
 
     expect(
-      shouldPromptLocalImport({
-        userLoggedIn: true,
-        urlProjectId: null,
+      shouldShowUnlinkedCloudBadge({
+        userLoggedIn: false,
         linkedProjectId: null,
-        alreadyPromptedForUser: true,
-        hasMeaningfulLocalChanges: true,
+        status: 'local',
       }),
     ).toBe(false);
   });
