@@ -159,6 +159,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
   );
 
   const activeText = tab === 'svg' ? svgOutput : tab === 'circuitikz' ? tikzOutput : typstOutput;
+  const copyCodeLabel =
+    tab === 'svg' ? 'SVGコード' : tab === 'circuitikz' ? 'LaTeXコード' : 'Typstコード';
   const isCropDraggable = aspectRatio !== 'auto' && aspectFitMode === 'crop';
   const isCropModified = cropOffset.x !== 0 || cropOffset.y !== 0 || cropZoom !== 1;
 
@@ -205,7 +207,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
     try {
       await navigator.clipboard.writeText(activeText);
       setCopied(true);
-      onNotify('クリップボードへコピーしました');
+      onNotify(`${copyCodeLabel}をクリップボードへコピーしました`);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       onNotify('コピーに失敗しました');
@@ -608,7 +610,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
           <div className="footer-actions">
             <button className="pill-btn" onClick={handleCopy}>
               {copied ? <Check size={14} className="accent-green" /> : <Copy size={14} />}
-              <span>{copied ? 'コピー済み' : 'コードをコピー'}</span>
+              <span>{copied ? 'コピー済み' : `${copyCodeLabel}をコピー`}</span>
             </button>
             {tab === 'svg' && (
               <>
