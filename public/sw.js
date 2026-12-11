@@ -5,7 +5,7 @@
 
 const BASE_PATH = '/analog/';
 const CACHE_PREFIX = 'schaltflow-analog-static-';
-const CACHE_NAME = `${CACHE_PREFIX}v0.9-r1.1`;
+const CACHE_NAME = `${CACHE_PREFIX}v0.9-r1.2`;
 const PRECACHE_URLS = [
   `${BASE_PATH}`,
   `${BASE_PATH}index.html`,

@@ -16,6 +16,7 @@ import {
 } from '../src/core/catalog';
 import { exportSheetToCircuiTikz } from '../src/core/exporters/circuitikz';
 import {
+  applyCropPreviewDrag,
   computeExportPreviewSize,
   computeExportViewBox,
   exportSheetToCropPreviewSvg,
@@ -978,6 +979,35 @@ describe('Publication Exporters (SVG / CircuiTikZ / Typst)', () => {
       clientHeight: 0,
     });
     expect(fallback).toEqual({ width: 1024, height: 768 });
+  });
+
+  it('moves the crop frame in the same direction as pointer drag inside the preview', () => {
+    const proj = createSampleProject();
+    const sheet = proj.sheets['sheet_inv_amp'];
+
+    const before = computeExportViewBox(sheet, {
+      aspectRatio: '1:1',
+      aspectFitMode: 'crop',
+      cropZoom: 1.5,
+      cropOffsetX: 0,
+      cropOffsetY: 0,
+    });
+
+    // Dragging right (+40px) and down (+20px) at scalePerPx=1.5 shifts the crop frame
+    // right (+60) and down (+30) across the schematic
+    const nextOffset = applyCropPreviewDrag({ x: 0, y: 0 }, 40, 20, 1.5);
+    expect(nextOffset).toEqual({ x: 60, y: 30 });
+
+    const after = computeExportViewBox(sheet, {
+      aspectRatio: '1:1',
+      aspectFitMode: 'crop',
+      cropZoom: 1.5,
+      cropOffsetX: nextOffset.x,
+      cropOffsetY: nextOffset.y,
+    });
+
+    expect(after.exportBox.x - before.exportBox.x).toBeCloseTo(60, 1);
+    expect(after.exportBox.y - before.exportBox.y).toBeCloseTo(30, 1);
   });
 
   it('exports compilable CircuiTikZ and Typst zap code for all sample sheets', () => {

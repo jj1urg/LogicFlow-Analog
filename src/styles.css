@@ -179,7 +179,8 @@ body,
 }
 
 .pill-btn:disabled,
-.icon-btn:disabled {
+.icon-btn:disabled,
+.mini-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -1357,6 +1358,11 @@ body,
   cursor: pointer;
 }
 
+.export-ctrl-readout {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .export-ctrl select {
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
@@ -1390,6 +1396,10 @@ body,
   gap: 8px;
   font-size: 11.5px;
   flex-shrink: 0;
+}
+
+.export-reset-btn {
+  margin-left: auto;
 }
 
 .frame-dim-badge {

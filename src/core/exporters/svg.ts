@@ -609,6 +609,23 @@ export interface LayoutViewportLike {
 }
 
 /**
+ * Compute the updated crop offset when dragging the crop frame in the export preview.
+ * Dragging right/down (+deltaClientX / +deltaClientY) moves the crop frame right/down
+ * across the schematic.
+ */
+export function applyCropPreviewDrag(
+  startOffset: { x: number; y: number },
+  deltaClientX: number,
+  deltaClientY: number,
+  scalePerPx: number,
+): { x: number; y: number } {
+  return {
+    x: Math.round(startOffset.x + deltaClientX * scalePerPx),
+    y: Math.round(startOffset.y + deltaClientY * scalePerPx),
+  };
+}
+
+/**
  * Resolve the unzoomed layout viewport size for ExportModal sizing.
  * Deliberately ignores `window.visualViewport` so browser/touch pinch-zoom
  * preserves the pre-zoom modal layout instead of shrinking the preview.

@@ -12,6 +12,7 @@ import {
 import { STANDARD_LABELS } from '../core/catalog';
 import { exportSheetToCircuiTikz } from '../core/exporters/circuitikz';
 import {
+  applyCropPreviewDrag,
   computeExportPreviewSize,
   exportSheetToCropPreviewSvg,
   exportSheetToSvg,
@@ -159,6 +160,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
 
   const activeText = tab === 'svg' ? svgOutput : tab === 'circuitikz' ? tikzOutput : typstOutput;
   const isCropDraggable = aspectRatio !== 'auto' && aspectFitMode === 'crop';
+  const isCropModified = cropOffset.x !== 0 || cropOffset.y !== 0 || cropZoom !== 1;
 
   const handlePreviewPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isCropDraggable) return;
@@ -180,12 +182,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
   const handlePreviewPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
-    const dx = (e.clientX - drag.startClientX) * drag.scalePerPx;
-    const dy = (e.clientY - drag.startClientY) * drag.scalePerPx;
-    setCropOffset({
-      x: Math.round(drag.startOffX + dx),
-      y: Math.round(drag.startOffY + dy),
-    });
+    setCropOffset(
+      applyCropPreviewDrag(
+        { x: drag.startOffX, y: drag.startOffY },
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY,
+        drag.scalePerPx,
+      ),
+    );
   };
 
   const handlePreviewPointerUp = () => {
@@ -432,28 +436,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
               )}
 
               {isCropDraggable && (
-                <>
-                  <label className="export-ctrl">
-                    <span>拡大 {cropZoom.toFixed(2)}x</span>
-                    <input
-                      type="range"
-                      min={0.5}
-                      max={3}
-                      step={0.05}
-                      value={cropZoom}
-                      onChange={(e) => setCropZoom(Number(e.target.value))}
-                    />
-                  </label>
-                  {(cropOffset.x !== 0 || cropOffset.y !== 0 || cropZoom !== 1) && (
-                    <button
-                      className="mini-btn"
-                      onClick={resetCropFrame}
-                      title="切り抜き位置と倍率をリセット"
-                    >
-                      <RotateCcw size={12} /> 中央に戻す
-                    </button>
-                  )}
-                </>
+                <label className="export-ctrl">
+                  <span className="export-ctrl-readout">拡大 {cropZoom.toFixed(2)}x</span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={3}
+                    step={0.05}
+                    value={cropZoom}
+                    onChange={(e) => setCropZoom(Number(e.target.value))}
+                  />
+                </label>
               )}
 
               <label className="export-ctrl check">
@@ -488,7 +481,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
               </label>
 
               <label className="export-ctrl">
-                <span>線幅 {strokeWidth.toFixed(2)}px</span>
+                <span className="export-ctrl-readout">線幅 {strokeWidth.toFixed(2)}px</span>
                 <input
                   type="range"
                   min={1.0}
@@ -500,7 +493,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
               </label>
 
               <label className="export-ctrl">
-                <span>余白 {padding}px</span>
+                <span className="export-ctrl-readout">余白 {padding}px</span>
                 <input
                   type="range"
                   min={8}
@@ -562,6 +555,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({ sheet, settings, onClo
                   <span className="frame-ok-badge">
                     回路全体が出力枠内に収まっています（破線が出力境界）
                   </span>
+                )}
+                {isCropDraggable && (
+                  <button
+                    className="mini-btn export-reset-btn"
+                    onClick={resetCropFrame}
+                    disabled={!isCropModified}
+                    title="切り抜き位置と倍率をリセット"
+                  >
+                    <RotateCcw size={12} /> 中央に戻す
+                  </button>
                 )}
               </div>
               <div

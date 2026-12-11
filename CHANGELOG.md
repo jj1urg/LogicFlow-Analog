@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-11 — v0.9-r1.2 ExportModal「中央に戻す」ボタン配置改善・スライダー数値幅安定化
+
+### 実施内容
+
+- **「中央に戻す」ボタンの配置再設計とコントロールバーのガタつき解消** (`src/components/Modals.tsx`, `src/styles.css`, `src/core/exporters/svg.ts`, `tests/core.test.ts`):
+  - 拡大縮小やドラッグ操作時に余白バーが改行・復帰して上下に揺れる問題を解消するため、「中央に戻す」ボタンを `.export-controls-bar` からプレビュー直上の `.export-frame-meta` 右端へ移設し、切り抜きモード中は常設（未変更時は `disabled`）としました。
+  - スライダー数値表示（`拡大`・`線幅`・`余白`）に `font-variant-numeric: tabular-nums` を適用し、値変更時の横幅ブレを防止しました。
+
 ## 2026-12-11 — v0.9-r1.1 ExportModal 動的縦伸縮・自動アスペクト比出力範囲プレビュー対応
 
 ### 実施内容
